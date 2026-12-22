@@ -36,8 +36,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = window.localStorage.getItem('kun-ai-theme');
-    return saved === 'light' ? 'light' : 'dark';
+    const saved = window.localStorage.getItem('kun-ai-theme-v2');
+    return saved === 'dark' ? 'dark' : 'light';
   });
 
   useEffect(() => {
@@ -47,7 +47,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } else {
       root.classList.remove('dark');
     }
-    window.localStorage.setItem('kun-ai-theme', theme);
+    window.localStorage.setItem('kun-ai-theme-v2', theme);
   }, [theme]);
 
   useEffect(() => {

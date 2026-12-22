@@ -28,7 +28,13 @@ export const GuardVerdictCard: React.FC<GuardVerdictCardProps> = ({ guard, onApp
       className="rounded-2xl p-4 transition-all duration-200"
       style={{
         backgroundColor: toneBg,
-        border: `1px solid ${isBlocked ? 'rgba(248,113,113,0.28)' : isCaution ? 'rgba(251,191,36,0.25)' : 'rgba(52,211,153,0.22)'}`,
+        border: `1px solid ${
+          isBlocked
+            ? 'rgba(220,38,38,0.18)'
+            : isCaution
+              ? 'rgba(217,119,6,0.20)'
+              : 'rgba(21,128,61,0.16)'
+        }`,
       }}
     >
       <div className="flex items-start gap-2.5">
@@ -44,17 +50,15 @@ export const GuardVerdictCard: React.FC<GuardVerdictCardProps> = ({ guard, onApp
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold" style={{ color: toneColor }}>
-              {isBlocked
-                ? '存在性能风险 · 已禁止执行'
-                : guard.willQueue
-                  ? '安全串行排队 · 显存释放后自动启动'
-                  : isCaution
-                    ? '资源接近上限 · 允许谨慎执行'
-                    : '硬件检查通过 · 可安全执行'}
-            </p>
-          </div>
+          <p className="text-[13px] font-semibold" style={{ color: toneColor }}>
+            {isBlocked
+              ? '存在性能风险 · 已禁止执行'
+              : guard.willQueue
+                ? '安全串行排队 · 显存释放后自动启动'
+                : isCaution
+                  ? '资源接近上限 · 允许谨慎执行'
+                  : '硬件检查通过 · 可安全执行'}
+          </p>
 
           {guard.blockers.length > 0 ? (
             <ul className="mt-2 space-y-1.5">
@@ -64,7 +68,7 @@ export const GuardVerdictCard: React.FC<GuardVerdictCardProps> = ({ guard, onApp
                   className="text-[12px] leading-relaxed"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  <span className="font-medium">{b.title}：</span>
+                  <span className="font-semibold">{b.title}：</span>
                   <span style={{ color: 'var(--text-secondary)' }}>{b.detail}</span>
                 </li>
               ))}
@@ -72,11 +76,11 @@ export const GuardVerdictCard: React.FC<GuardVerdictCardProps> = ({ guard, onApp
           ) : (
             <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               预计显存占用{' '}
-              <span className="font-mono-num font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span className="font-mono-num font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {guard.projectedVramGb.toFixed(1)} / {guard.vramSafeLimitGb.toFixed(1)} GB
               </span>
               ，内存占用{' '}
-              <span className="font-mono-num font-medium" style={{ color: 'var(--text-primary)' }}>
+              <span className="font-mono-num font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {guard.projectedRamGb.toFixed(1)} / {guard.ramSafeLimitGb.toFixed(0)} GB
               </span>
               ，温控状态正常。
@@ -90,12 +94,7 @@ export const GuardVerdictCard: React.FC<GuardVerdictCardProps> = ({ guard, onApp
                   key={s.id}
                   type="button"
                   onClick={() => onApplySuggestion(s)}
-                  className="inline-flex items-start gap-1.5 rounded-xl px-3 py-1.5 text-left text-[11.5px] leading-snug font-medium transition-all hover:opacity-90 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border-strong)',
-                  }}
+                  className="btn-primary inline-flex items-start gap-1.5 rounded-[10px] px-3 py-1.5 text-left text-[11.5px] leading-snug font-medium cursor-pointer"
                 >
                   {s.action === 'unload-model' ? (
                     <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />

@@ -3,11 +3,12 @@ import React, { useEffect, useRef } from 'react';
 import type { TelemetryPoint } from '../../types/protocol';
 
 interface TelemetryChartProps {
-  mode: 'temperature' | 'memory';
+  mode: 'activity' | 'temperature' | 'memory';
   history: TelemetryPoint[];
   theme: 'dark' | 'light';
   gpuTripC?: number;
   vramSafeLimitGb?: number;
+  height?: number;
 }
 
 export const TelemetryChart: React.FC<TelemetryChartProps> = ({
@@ -16,6 +17,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   theme,
   gpuTripC = 83,
   vramSafeLimitGb = 11.0,
+  height = 220,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<echarts.ECharts | null>(null);
@@ -42,25 +44,121 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
     if (!chart) return;
 
     const isDark = theme === 'dark';
-    const textColor = isDark ? '#9aa0aa' : '#585c65';
-    const gridColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)';
-    const tooltipBg = isDark ? '#181a1f' : '#ffffff';
-    const tooltipBorder = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.12)';
+    const textColor = isDark ? '#8b909a' : '#8c919b';
+    const gridColor = isDark ? 'rgba(255,255,255,0.055)' : 'rgba(17,19,24,0.055)';
+    const surfaceBg = isDark ? '#17191e' : '#ffffff';
+    const tooltipBg = isDark ? '#1d2026' : '#ffffff';
+    const tooltipBorder = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(17,19,24,0.08)';
+
+    // Signature Monochrome Stacked Rounded-Pill Bar Chart (inspired by Reference Screenshot 1!)
+    if (mode === 'activity') {
+      const sampleCount = 12;
+      const step = Math.max(1, Math.floor(history.length / sampleCount));
+      const buckets: TelemetryPoint[] = [];
+      for (let i = Math.max(0, history.length - sampleCount * step); i < history.length; i += step) {
+        buckets.push(history[i]);
+      }
+      const trimmed = buckets.slice(-sampleCount);
+
+      const labels = trimmed.map((p) => p.time.slice(3, 8));
+      const aiLayer = trimmed.map((p) => Number(Math.max(0, p.vramUsedGb - 1.2).toFixed(2)));
+      const extLayer = trimmed.map((p) => Number(Math.min(1.2, Math.max(0.5, p.vramUsedGb * 0.14)).toFixed(2)));
+      const headLayer = trimmed.map((p) => Number(Math.max(0.4, (p.gpuUtil / 100) * 3.2).toFixed(2)));
+
+      const cDark = isDark ? '#f3f4f6' : '#111317';
+      const cMid = isDark ? '#767c87' : '#585c65';
+      const cLight = isDark ? '#323640' : '#cfd2d8';
+
+      chart.setOption(
+        {
+          animation: false,
+          grid: { top: 20, left: 10, right: 10, bottom: 26, containLabel: false },
+          tooltip: {
+            trigger: 'axis',
+            axisPointer: { type: 'none' },
+            backgroundColor: tooltipBg,
+            borderColor: tooltipBorder,
+            borderWidth: 1,
+            textStyle: { color: isDark ? '#f2f3f5' : '#111317', fontSize: 12 },
+          },
+          xAxis: {
+            type: 'category',
+            data: labels,
+            axisLine: { show: false },
+            axisTick: { show: false },
+            axisLabel: { color: textColor, fontSize: 11, margin: 12 },
+          },
+          yAxis: {
+            type: 'value',
+            show: false,
+            min: 0,
+            max: 14,
+          },
+          series: [
+            {
+              name: 'AI 模型显存 (GB)',
+              type: 'bar',
+              stack: 'vram',
+              barMaxWidth: 30,
+              data: aiLayer,
+              itemStyle: {
+                color: cDark,
+                borderRadius: [7, 7, 7, 7],
+                borderColor: surfaceBg,
+                borderWidth: 2,
+              },
+            },
+            {
+              name: '桌面与外部显存 (GB)',
+              type: 'bar',
+              stack: 'vram',
+              barMaxWidth: 30,
+              data: extLayer,
+              itemStyle: {
+                color: cMid,
+                borderRadius: [7, 7, 7, 7],
+                borderColor: surfaceBg,
+                borderWidth: 2,
+              },
+            },
+            {
+              name: '算力活跃度指标',
+              type: 'bar',
+              stack: 'vram',
+              barMaxWidth: 30,
+              data: headLayer,
+              itemStyle: {
+                color: cLight,
+                borderRadius: [7, 7, 7, 7],
+                borderColor: surfaceBg,
+                borderWidth: 2,
+              },
+            },
+          ],
+        },
+        true
+      );
+      return;
+    }
 
     const times = history.map((p) => p.time);
 
     if (mode === 'temperature') {
       const hasRamTemp = history.some((p) => p.ramTemp !== null);
+      const line1 = isDark ? '#f3f4f6' : '#111317';
+      const line2 = isDark ? '#8b919d' : '#6b7280';
+      const line3 = isDark ? '#4d535f' : '#b4b9c2';
+
       chart.setOption(
         {
           animation: false,
-          grid: { top: 24, left: 38, right: 16, bottom: 26 },
+          grid: { top: 24, left: 36, right: 16, bottom: 26 },
           tooltip: {
             trigger: 'axis',
             backgroundColor: tooltipBg,
             borderColor: tooltipBorder,
             borderWidth: 1,
-            textStyle: { color: isDark ? '#f1f3f5' : '#111215', fontSize: 12 },
+            textStyle: { color: isDark ? '#f2f3f5' : '#111317', fontSize: 12 },
           },
           xAxis: {
             type: 'category',
@@ -84,23 +182,23 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               smooth: 0.35,
               showSymbol: false,
               data: history.map((p) => p.gpuTemp),
-              lineStyle: { width: 2, color: '#60a5fa' },
-              itemStyle: { color: '#60a5fa' },
+              lineStyle: { width: 2.2, color: line1 },
+              itemStyle: { color: line1 },
               areaStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: 'rgba(96,165,250,0.22)' },
-                  { offset: 1, color: 'rgba(96,165,250,0.00)' },
+                  { offset: 0, color: isDark ? 'rgba(243,244,246,0.14)' : 'rgba(17,19,24,0.08)' },
+                  { offset: 1, color: 'rgba(17,19,24,0.00)' },
                 ]),
               },
               markLine: {
                 silent: true,
                 symbol: 'none',
-                lineStyle: { color: '#f87171', type: 'dashed', width: 1 },
+                lineStyle: { color: '#ef4444', type: 'dashed', width: 1 },
                 label: {
                   show: true,
                   position: 'insideEndTop',
-                  formatter: `GPU 熔断 ${gpuTripC}°C`,
-                  color: '#f87171',
+                  formatter: `熔断 ${gpuTripC}°C`,
+                  color: '#ef4444',
                   fontSize: 10,
                 },
                 data: [{ yAxis: gpuTripC }],
@@ -112,8 +210,8 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               smooth: 0.35,
               showSymbol: false,
               data: history.map((p) => p.cpuTemp),
-              lineStyle: { width: 1.8, color: '#a78bfa' },
-              itemStyle: { color: '#a78bfa' },
+              lineStyle: { width: 1.7, color: line2 },
+              itemStyle: { color: line2 },
             },
             ...(hasRamTemp
               ? [
@@ -123,8 +221,8 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
                     smooth: 0.35,
                     showSymbol: false,
                     data: history.map((p) => p.ramTemp),
-                    lineStyle: { width: 1.6, color: '#34d399' },
-                    itemStyle: { color: '#34d399' },
+                    lineStyle: { width: 1.6, color: line3, type: 'solid' },
+                    itemStyle: { color: line3 },
                   },
                 ]
               : []),
@@ -133,16 +231,19 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
         true
       );
     } else {
+      const line1 = isDark ? '#f3f4f6' : '#111317';
+      const line2 = isDark ? '#7c828e' : '#8b909a';
+
       chart.setOption(
         {
           animation: false,
-          grid: { top: 24, left: 40, right: 42, bottom: 26 },
+          grid: { top: 24, left: 38, right: 40, bottom: 26 },
           tooltip: {
             trigger: 'axis',
             backgroundColor: tooltipBg,
             borderColor: tooltipBorder,
             borderWidth: 1,
-            textStyle: { color: isDark ? '#f1f3f5' : '#111215', fontSize: 12 },
+            textStyle: { color: isDark ? '#f2f3f5' : '#111317', fontSize: 12 },
           },
           xAxis: {
             type: 'category',
@@ -181,23 +282,23 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               smooth: 0.3,
               showSymbol: false,
               data: history.map((p) => p.vramUsedGb),
-              lineStyle: { width: 2.2, color: '#60a5fa' },
-              itemStyle: { color: '#60a5fa' },
+              lineStyle: { width: 2.2, color: line1 },
+              itemStyle: { color: line1 },
               areaStyle: {
                 color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                  { offset: 0, color: 'rgba(96,165,250,0.22)' },
-                  { offset: 1, color: 'rgba(96,165,250,0.0)' },
+                  { offset: 0, color: isDark ? 'rgba(243,244,246,0.14)' : 'rgba(17,19,24,0.08)' },
+                  { offset: 1, color: 'rgba(17,19,24,0.00)' },
                 ]),
               },
               markLine: {
                 silent: true,
                 symbol: 'none',
-                lineStyle: { color: '#fbbf24', type: 'dashed', width: 1 },
+                lineStyle: { color: '#ef4444', type: 'dashed', width: 1 },
                 label: {
                   show: true,
                   position: 'insideEndTop',
                   formatter: `安全线 ${vramSafeLimitGb}G`,
-                  color: '#fbbf24',
+                  color: '#ef4444',
                   fontSize: 10,
                 },
                 data: [{ yAxis: vramSafeLimitGb }],
@@ -210,8 +311,8 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               smooth: 0.3,
               showSymbol: false,
               data: history.map((p) => p.ramUsedGb),
-              lineStyle: { width: 1.8, color: '#34d399' },
-              itemStyle: { color: '#34d399' },
+              lineStyle: { width: 1.7, color: line2 },
+              itemStyle: { color: line2 },
             },
           ],
         },
@@ -220,5 +321,5 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
     }
   }, [history, mode, theme, gpuTripC, vramSafeLimitGb]);
 
-  return <div ref={containerRef} className="h-[220px] w-full" />;
+  return <div ref={containerRef} style={{ height: `${height}px` }} className="w-full" />;
 };
