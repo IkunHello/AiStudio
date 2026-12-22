@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kun AI Studio · 一页作品集方案</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0e0f12;
+      --card: #181a1f;
+      --border: rgba(255, 255, 255, 0.085);
+      --foreground: #f1f3f5;
+      --muted-foreground: #9aa0aa;
+      --primary: #f3f4f6;
+      --primary-foreground: #0e0f12;
+      --accent: #8ab4f8;
+      --success: #34d399;
+      --warning: #fbbf24;
+      --error: #f87171;
+      --chart-1: #60a5fa;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .annotation-badge { display: none; }
+    body.show-notes .annotation-badge { display: flex; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-5xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-8">
+
+    <!-- Top Utility Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[var(--border)]">
+      <div class="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+        <span class="inline-block w-2 h-2 rounded-full bg-[var(--success)]"></span>
+        <span>单页作品集提案（适合 1920×长页 / 作品集 PDF 一页讲透 / 面试 3 分钟路演）</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="btn-mode-clean"
+          type="button"
+          class="px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition-opacity"
+        >
+          作品集成稿视图
+        </button>
+        <button
+          id="btn-mode-notes"
+          type="button"
+          class="px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] cursor-pointer transition-opacity"
+        >
+          显示排版与截图批注
+        </button>
+      </div>
+    </div>
+
+    <!-- SECTION 1: HERO -->
+    <section class="relative bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 sm:p-8 space-y-6">
+      <div class="annotation-badge items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-500/10 border border-[var(--border)] text-xs text-[var(--foreground)]">
+        <span><strong>[区块 1 · 视觉首屏 20%]</strong> 标题 + 一句话核心价值 + 顶部放一张 Dashboard 全景暗黑主图（16:9 悬浮微投影）</span>
+        <span class="text-[var(--muted-foreground)] shrink-0">目标：5 秒看懂你在做什么</span>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm">K</div>
+          <div>
+            <div class="text-sm font-semibold tracking-tight">Kun AI Studio</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Personal AI Compute Cloud · 0→1 设计与工程实践</div>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">产品架构 &amp; UX/UI</span>
+          <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">RTX 4070 Ti 12G + 64G RAM</span>
+          <span class="px-2.5 py-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--success)] font-medium">Web 云台已落地可交互</span>
+        </div>
+      </div>
+
+      <div class="max-w-3xl space-y-3">
+        <h1 class="text-2xl sm:text-4xl font-semibold tracking-tight leading-tight">
+          把家用游戏主机，变成一台「绝不爆显存」的个人 AI 私有云台
+        </h1>
+        <p class="text-sm sm:text-base text-[var(--muted-foreground)] leading-relaxed">
+          针对消费级显卡 12GB 显存瓶颈与多模型混跑崩溃痛点，设计了一套融合<strong class="text-[var(--foreground)] font-medium">全维度硬件传感器遥测</strong>与<strong class="text-[var(--foreground)] font-medium">事前性能风险硬门禁（Resource Guard）</strong>的云端控制台，让本地生文、生图、生视频像使用云端产品一样安全、克制、可控。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-[var(--border)]">
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">核心设计创新</div>
+          <div class="mt-1 text-base font-semibold tabular-nums">4 层事前硬门禁</div>
+          <div class="mt-0.5 text-xs text-[var(--muted-foreground)]">显存 / 内存 / 温度 / 外部进程</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">算力扬长避短</div>
+          <div class="mt-1 text-base font-semibold tabular-nums">12G + 64G 协同</div>
+          <div class="mt-0.5 text-xs text-[var(--muted-foreground)]">覆盖 13 款最新文/图/视频模型</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">设计语言体系</div>
+          <div class="mt-1 text-base font-semibold">Quiet Luxury AI</div>
+          <div class="mt-0.5 text-xs text-[var(--muted-foreground)]">双主题令牌 · 零抖动等宽数据</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-xs text-[var(--muted-foreground)]">工程落地架构</div>
+          <div class="mt-1 text-base font-semibold">接口解耦先行</div>
+          <div class="mt-0.5 text-xs text-[var(--muted-foreground)]">高保真仿真 → 零改 UI 接真机</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: PROBLEM -> INSIGHT -->
+    <section class="space-y-4">
+      <div class="annotation-badge items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-500/10 border border-[var(--border)] text-xs text-[var(--foreground)]">
+        <span><strong>[区块 2 · 痛点与破题 15%]</strong> 用「问题 → 设计转化」三列对比，展示从真实硬件边界出发的产品定义能力</span>
+        <span class="text-[var(--muted-foreground)] shrink-0">建议配小型图标，少文字多数字</span>
+      </div>
+
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)]">01 · Problem &amp; Reframing</div>
+          <h2 class="mt-1 text-xl font-semibold tracking-tight">本地跑 AI 的真正障碍不是「算力不够」，而是「失控感」</h2>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">RTX 4070 Ti 扣除 Windows 桌面后，实际安全显存仅约 10.5 GB</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-[var(--error)] font-medium">PAIN 01</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">事后报错</span>
+          </div>
+          <h3 class="text-base font-semibold">显存黑盒，并发必炸 OOM</h3>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            现有本地工具各自为政：刚用 Ollama 聊完天占了 9.2G，切到 ComfyUI 生图直接 CUDA 报错崩溃，甚至抢占前台游戏显存导致闪退。
+          </p>
+          <div class="pt-3 border-t border-[var(--border)] text-xs">
+            <span class="text-[var(--success)] font-medium">→ 设计解法：</span>
+            <span class="text-[var(--foreground)]">建立逻辑预留账本 + NVML 外部进程扣减，执行前即拦截风险。</span>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-[var(--warning)] font-medium">PAIN 02</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">硬件盲区</span>
+          </div>
+          <h3 class="text-base font-semibold">后台烤机无感知，硬件有风险</h3>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            Windows 常规接口读不到 CPU 温度与 DDR5 内存条温度，长时间跑视频生成或大模型卸载时，散热与虚拟内存压力完全不可见。
+          </p>
+          <div class="pt-3 border-t border-[var(--border)] text-xs">
+            <span class="text-[var(--success)] font-medium">→ 设计解法：</span>
+            <span class="text-[var(--foreground)]">混合 NVML + LHM 遥测与滞回高温熔断，全局常驻顶部脉搏条。</span>
+          </div>
+        </div>
+
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono text-[var(--chart-1)] font-medium">PAIN 03</span>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)]">工具割裂</span>
+          </div>
+          <h3 class="text-base font-semibold">专业参数劝退，远程难访问</h3>
+          <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+            用户只想在手机或笔记本上「发一句话 / 出一张图」，却不得不面对满屏命令行、端口号、量化格式和繁琐的手动卸载。
+          </p>
+          <div class="pt-3 border-t border-[var(--border)] text-xs">
+            <span class="text-[var(--success)] font-medium">→ 设计解法：</span>
+            <span class="text-[var(--foreground)]">云端化 Web 控制台 + 预置 12G/64G 适配档案 + 一键释放显存。</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: CORE UX STORYBOARD -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 sm:p-8 space-y-5">
+      <div class="annotation-badge items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-500/10 border border-[var(--border)] text-xs text-[var(--foreground)]">
+        <span><strong>[区块 3 · 核心交互高光 35%]</strong> 用三联画展示「感知 → 拦截 → 一键自愈」，直接贴 3 张真实界面截图</span>
+        <span class="text-[var(--muted-foreground)] shrink-0">把报错做成引导</span>
+      </div>
+
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)]">02 · Signature Interaction · Pre-Flight Resource Guard</div>
+          <h2 class="mt-1 text-xl font-semibold tracking-tight">核心体验闭环：不止于「拦住报错」，更给出「一键解围」</h2>
+        </div>
+        <div class="flex items-center gap-1.5 p-1 rounded-full bg-[var(--background)] border border-[var(--border)] text-xs">
+          <button type="button" data-step="1" class="step-btn px-3 py-1 rounded-full font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">1. 实时感知</button>
+          <button type="button" data-step="2" class="step-btn px-3 py-1 rounded-full font-medium text-[var(--muted-foreground)] cursor-pointer">2. 事前拦截</button>
+          <button type="button" data-step="3" class="step-btn px-3 py-1 rounded-full font-medium text-[var(--muted-foreground)] cursor-pointer">3. 一键自愈</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div class="lg:col-span-7 rounded-xl bg-[var(--background)] border border-[var(--border)] p-5 flex flex-col justify-between space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span id="sb-tag" class="text-xs font-mono px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)]">STEP 01 · 实时感知（硬件脉搏与进程雷达）</span>
+            <span id="sb-vram-text" class="text-sm font-mono font-semibold tabular-nums">10.4 / 12.0 GB</span>
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="relative h-3.5 w-full rounded-full bg-[var(--card)] overflow-hidden flex border border-[var(--border)]">
+              <div id="bar-sys" style="width: 6%" class="h-full bg-slate-500 transition-all duration-500"></div>
+              <div id="bar-ext" style="width: 4%" class="h-full bg-amber-500 transition-all duration-500"></div>
+              <div id="bar-ai" style="width: 76.6%" class="h-full bg-blue-500 transition-all duration-500"></div>
+              <div id="bar-proj" style="width: 0%" class="h-full bg-rose-500/90 transition-all duration-500"></div>
+              <div style="left: 91.6%" class="absolute top-0 bottom-0 w-0.5 bg-white/70" title="11.0 GB 安全红线"></div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] tabular-nums">
+              <div class="flex flex-wrap gap-3">
+                <span>■ 桌面 0.7G</span>
+                <span>■ 浏览器 0.5G</span>
+                <span id="legend-ai">■ Qwen3-14B 驻留 9.2G</span>
+                <span id="legend-proj" class="hidden text-[var(--error)] font-medium">■ Z-Image 新增 +7.8G</span>
+              </div>
+              <span class="font-mono">安全红线 11.0G</span>
+            </div>
+          </div>
+
+          <div id="sb-card" class="rounded-xl p-4 border border-[var(--border)] bg-[var(--card)] space-y-2 transition-all">
+            <div id="sb-card-title" class="text-sm font-semibold">NVML 进程雷达实时监控中 · 剩余安全显存 0.6 GB</div>
+            <p id="sb-card-desc" class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              当前 Qwen3-14B 驻留在 4070 Ti 显存槽位（9.2 GB），系统桌面与浏览器占 1.2 GB。无需打开任务管理器即可掌握全局。
+            </p>
+            <div id="sb-cta-row" class="pt-1 hidden flex-wrap items-center gap-2">
+              <button id="sb-fix-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer">
+                卸载驻留模型 Qwen3-14B（释放 9.2 GB）
+              </button>
+              <span class="text-xs text-[var(--error)] font-medium">主执行按钮已锁定：风险拦截</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 rounded-xl bg-[var(--background)] border border-[var(--border)] p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)]">设计决策拆解（面试讲解话术）</div>
+            <h3 id="sb-rationale-title" class="text-base font-semibold">让不可见的显存结构变得一眼可读</h3>
+            <p id="sb-rationale-body" class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              传统监控只给一个冰冷的「86%」，用户不知道谁占了显存、能不能关。我将 12GB 显存拆解为「桌面 / 外部进程 / AI 驻留 / 本次预估」四段，并在 11.0 GB 处标出安全红线，赋予用户确定感。
+            </p>
+          </div>
+          <div class="pt-3 border-t border-[var(--border)] space-y-1.5 text-xs text-[var(--muted-foreground)]">
+            <div class="font-medium text-[var(--foreground)]">对应可截真实界面：</div>
+            <div id="sb-shot-hint">截图 1：硬件监控大屏（4 指标卡 + ECharts 双曲线 + NVML 显存进程雷达）</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: SYSTEM DESIGN & HARDWARE STRATEGY -->
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
+        <div class="annotation-badge items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-500/10 border border-[var(--border)] text-xs text-[var(--foreground)]">
+          <span><strong>[区块 4A · 产品策略深度 15%]</strong> 展示对 AI 技术与硬件物理边界的理解</span>
+        </div>
+
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)]">03 · Hardware-Aware Strategy</div>
+          <h2 class="mt-1 text-lg font-semibold">扬长避短：用 64GB 内存放大 12GB 显存上限</h2>
+        </div>
+
+        <div class="space-y-2.5 text-xs">
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-3">
+            <div>
+              <div class="font-semibold">生文 / 编程 / 视觉</div>
+              <div class="text-[var(--muted-foreground)] mt-0.5">Qwen3-14B 全显存直跑 · Qwen3-30B-A3B MoE 借 64G 越级</div>
+            </div>
+            <span class="font-mono shrink-0 text-[var(--success)]">~36–44 t/s</span>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-3">
+            <div>
+              <div class="font-semibold">AI 生图（ComfyUI）</div>
+              <div class="text-[var(--muted-foreground)] mt-0.5">Z-Image-Turbo 8步极速主力 · HiDream / FLUX 量化稳跑</div>
+            </div>
+            <span class="font-mono shrink-0 text-[var(--chart-1)]">~4.5s / 张</span>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-3">
+            <div>
+              <div class="font-semibold">AI 生视频（Offload）</div>
+              <div class="text-[var(--muted-foreground)] mt-0.5">LTX-2.x 极速音画同步 · Wan 2.2 14B 借 64G 内存卸载</div>
+            </div>
+            <span class="font-mono shrink-0 text-[var(--warning)]">内存 ~31G</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
+        <div class="annotation-badge items-center justify-between gap-2 px-3 py-2 rounded-xl bg-blue-500/10 border border-[var(--border)] text-xs text-[var(--foreground)]">
+          <span><strong>[区块 4B · 设计系统与工程解耦 15%]</strong> 展示设计规范沉淀与可落地性</span>
+        </div>
+
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)]">04 · Design System &amp; Architecture</div>
+          <h2 class="mt-1 text-lg font-semibold">「Quiet Luxury AI」视觉语言与三阶段演进</h2>
+        </div>
+
+        <ul class="space-y-2.5 text-xs text-[var(--muted-foreground)] leading-relaxed">
+          <li class="flex gap-2">
+            <span class="text-[var(--foreground)] font-semibold shrink-0">视觉克制：</span>
+            <span>摒弃廉价霓虹赛博风，采用炭黑层次表面 + 1px 细线 + Antigravity 高对比单色主按钮 + 等宽数字，长时间盯屏零视觉疲劳。</span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-[var(--foreground)] font-semibold shrink-0">异常优雅降级：</span>
+            <span>区分 DDR5 SPD 与无传感器 DDR4，读不到传感器时透明标注「硬件不支持」而不误报熔断；识别外部 3A 游戏进程绝不抢显存。</span>
+          </li>
+          <li class="flex gap-2">
+            <span class="text-[var(--foreground)] font-semibold shrink-0">接口先行的工程思维：</span>
+            <span>抽象 <code class="font-mono text-[var(--foreground)]">IAiServerClient</code>，先以高保真仿真引擎完成 Phase 1 Web 端交付与交互验证，Phase 2/3 零改 UI 无缝接入 Windows 真机（NVML/LHM）与 Ollama/ComfyUI。</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SECTION 5: ROADMAP & REFLECTION -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-[var(--muted-foreground)]">05 · Roadmap &amp; Key Takeaway</div>
+          <h2 class="mt-1 text-lg font-semibold">分阶段演进路线与设计沉淀</h2>
+        </div>
+        <span class="text-xs text-[var(--muted-foreground)]">Web 端云台 → 真机遥测后端 → 真实模型插件化</span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-semibold">PHASE 1</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-[var(--success)] font-medium">已完成落地</span>
+          </div>
+          <div class="mt-2 font-semibold text-sm">Web 端云台与防爆仿真引擎</div>
+          <p class="mt-1 text-[var(--muted-foreground)]">6 大完整页面、双主题令牌、ECharts 实时遥测、4 层门禁逻辑与压测演练台。</p>
+        </div>
+        <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-semibold">PHASE 2</span>
+            <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">接口已就绪</span>
+          </div>
+          <div class="mt-2 font-semibold text-sm">Windows 真机采集与安全网关</div>
+          <p class="mt-1 text-[var(--muted-foreground)]">FastAPI + pynvml + LibreHardwareMonitor 采集真机温度，支持局域网与云端反向隧道。</p>
+        </div>
+        <div class="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-semibold">PHASE 3</span>
+            <span class="px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">插件式扩展</span>
+          </div>
+          <div class="mt-2 font-semibold text-sm">本地模型即插即用与峰值自校准</div>
+          <p class="mt-1 text-[var(--muted-foreground)]">按 BaseModelAdapter 接入 Ollama / ComfyUI，自动回写实测峰值显存，越用越准。</p>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-[var(--border)] text-xs text-[var(--muted-foreground)] leading-relaxed">
+        <strong class="text-[var(--foreground)]">设计思考沉淀：</strong>
+        AI 时代的专业工具设计，不再只是「给对话框换皮肤」，而是把底层算力约束（显存、内存、温控、并发）翻译成<strong class="text-[var(--foreground)] font-medium">用户可理解、可预判、可一键掌控的交互确定性</strong>。
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const btnClean = document.getElementById('btn-mode-clean');
+    const btnNotes = document.getElementById('btn-mode-notes');
+
+    function setNotesMode(show) {
+      document.body.classList.toggle('show-notes', show);
+      if (show) {
+        btnNotes.className = 'px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition-opacity';
+        btnClean.className = 'px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] cursor-pointer transition-opacity';
+      } else {
+        btnClean.className = 'px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer transition-opacity';
+        btnNotes.className = 'px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)] cursor-pointer transition-opacity';
+      }
+    }
+
+    btnClean.addEventListener('click', () => setNotesMode(false));
+    btnNotes.addEventListener('click', () => setNotesMode(true));
+
+    const STEPS = {
+      1: {
+        tag: 'STEP 01 · 实时感知（硬件脉搏与进程雷达）',
+        vram: '10.4 / 12.0 GB',
+        aiWidth: '76.6%',
+        projWidth: '0%',
+        legendAi: '■ Qwen3-14B 驻留 9.2G',
+        showProj: false,
+        showCta: false,
+        cardTitle: 'NVML 进程雷达实时监控中 · 剩余安全显存 0.6 GB',
+        cardDesc: '当前 Qwen3-14B 驻留在 4070 Ti 显存槽位（9.2 GB），系统桌面与浏览器占 1.2 GB。无需打开任务管理器即可掌握全局。',
+        rTitle: '让不可见的显存结构变得一眼可读',
+        rBody: '传统监控只给一个冰冷的「86%」，用户不知道谁占了显存、能不能关。我将 12GB 显存拆解为「桌面 / 外部进程 / AI 驻留 / 本次预估」四段，并在 11.0 GB 处标出安全红线。',
+        shot: '截图 1：硬件监控大屏（4 指标卡 + ECharts 双曲线 + NVML 显存进程雷达）'
+      },
+      2: {
+        tag: 'STEP 02 · 事前拦截（切到 AI 生图触发防爆门禁）',
+        vram: '预计 18.2 / 11.0 GB ❌',
+        aiWidth: '76.6%',
+        projWidth: '13.4%',
+        legendAi: '■ Qwen3-14B 驻留 9.2G',
+        showProj: true,
+        showCta: true,
+        cardTitle: '存在性能风险 · 已禁止执行（超出安全上限 7.2 GB）',
+        cardDesc: '切换至 Z-Image-Turbo（需 7.8 GB）瞬间，右侧门禁自动锁定执行按钮，防止 CUDA OOM 崩溃，并直接在卡片内提供解围操作。',
+        rTitle: '把「事后崩溃报错」前置为「事前确定性拦截」',
+        rBody: '用户还没点生成按钮，系统已按模型 + 分辨率参数算出溢出量；按钮自动变为禁用态「风险拦截」，同时用自然语言解释原因与差额。',
+        shot: '截图 2：AI 工作台 → AI 生图（右侧红灯门禁卡片 + 锁定按钮 + 一键卸载胶囊）'
+      },
+      3: {
+        tag: 'STEP 03 · 一键自愈（原地释放显存，门禁转绿）',
+        vram: '预计 9.0 / 11.0 GB ✓',
+        aiWidth: '0%',
+        projWidth: '65%',
+        legendAi: '■ AI 驻留 0.0G（已释放）',
+        showProj: true,
+        showCta: false,
+        cardTitle: '硬件检查通过 · 可安全执行（显存已释放 9.2 GB）',
+        cardDesc: '无需跳转模型页，点击门禁内「卸载 Qwen3-14B」后显存曲线瞬降至 1.2 GB，门禁立刻转绿，直接点击生成即可稳跑出图。',
+        rTitle: '顶级 B/工具端 UX：报错的同时把解决方案递到手里',
+        rBody: '减少 3 次页面跳转成本，让「发现风险 → 解除风险 → 完成创作」在同一个画布内 2 秒闭环。这也是本作品最能体现设计师系统思维的高光时刻。',
+        shot: '截图 3：点击一键卸载后的工作台绿灯状态 + 监控曲线显存阶梯骤降图'
+      }
+    };
+
+    const stepBtns = document.querySelectorAll('.step-btn');
+    function applyStep(n) {
+      const s = STEPS[n];
+      stepBtns.forEach((b) => {
+        const active = Number(b.dataset.step) === n;
+        b.className = active
+          ? 'step-btn px-3 py-1 rounded-full font-medium bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer'
+          : 'step-btn px-3 py-1 rounded-full font-medium text-[var(--muted-foreground)] cursor-pointer';
+      });
+      document.getElementById('sb-tag').textContent = s.tag;
+      document.getElementById('sb-vram-text').textContent = s.vram;
+      document.getElementById('bar-ai').style.width = s.aiWidth;
+      const barProj = document.getElementById('bar-proj');
+      barProj.style.width = s.projWidth;
+      barProj.className = n === 2
+        ? 'h-full bg-rose-500/90 transition-all duration-500'
+        : 'h-full bg-violet-500/85 transition-all duration-500';
+      document.getElementById('legend-ai').textContent = s.legendAi;
+      document.getElementById('legend-proj').classList.toggle('hidden', !s.showProj);
+      document.getElementById('legend-proj').className = n === 2
+        ? 'text-[var(--error)] font-medium'
+        : 'text-[var(--chart-1)] font-medium';
+      document.getElementById('sb-card-title').textContent = s.cardTitle;
+      document.getElementById('sb-card-desc').textContent = s.cardDesc;
+      const ctaRow = document.getElementById('sb-cta-row');
+      ctaRow.classList.toggle('hidden', !s.showCta);
+      ctaRow.classList.toggle('flex', s.showCta);
+      document.getElementById('sb-rationale-title').textContent = s.rTitle;
+      document.getElementById('sb-rationale-body').textContent = s.rBody;
+      document.getElementById('sb-shot-hint').textContent = s.shot;
+    }
+
+    stepBtns.forEach((b) => b.addEventListener('click', () => applyStep(Number(b.dataset.step))));
+    document.getElementById('sb-fix-btn').addEventListener('click', () => applyStep(3));
+  </script>
+</body>
+</html>
