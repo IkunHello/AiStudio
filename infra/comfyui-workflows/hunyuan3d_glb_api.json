@@ -1,0 +1,39 @@
+{
+  "_meta": {
+    "name": "Kun AI Studio — Hunyuan3D 2.0 Image-to-GLB Template (ComfyUI API Format)",
+    "placeholders": ["{{PROMPT}}", "{{SEED}}", "{{STEPS}}", "{{INPUT_IMAGE}}"],
+    "notes": "Requires ComfyUI-Hunyuan3DWrapper custom node on Windows RTX 4070 Ti (--lowvram)."
+  },
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "{{INPUT_IMAGE}}"
+    }
+  },
+  "2": {
+    "class_type": "Hy3DModelLoader",
+    "inputs": {
+      "model": "hunyuan3d-dit-v2-0-fp16.safetensors",
+      "attention_mode": "sdpa"
+    }
+  },
+  "3": {
+    "class_type": "Hy3DGenerateMesh",
+    "inputs": {
+      "pipeline": ["2", 0],
+      "image": ["1", 0],
+      "steps": "{{STEPS}}",
+      "guidance_scale": 5.5,
+      "seed": "{{SEED}}",
+      "octree_resolution": 256
+    }
+  },
+  "4": {
+    "class_type": "Hy3DExportMesh",
+    "inputs": {
+      "trimesh": ["3", 0],
+      "filename_prefix": "kun_studio_3d",
+      "file_format": "glb"
+    }
+  }
+}

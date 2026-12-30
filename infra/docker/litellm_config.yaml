@@ -1,0 +1,42 @@
+# LiteLLM Proxy Config — Hybrid Local 4070 Ti + Cloud Low-Cost Routing
+model_list:
+  # Cloud primary brain (zero local VRAM usage)
+  - model_name: cloud-default
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+
+  - model_name: cloud-reasoner
+    litellm_params:
+      model: deepseek/deepseek-reasoner
+      api_key: os.environ/DEEPSEEK_API_KEY
+
+  - model_name: cloud-qwen
+    litellm_params:
+      model: openai/qwen-plus
+      api_base: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api_key: os.environ/DASHSCOPE_API_KEY
+
+  # Local RTX 4070 Ti 12GB privacy/offline models via native Windows Ollama
+  - model_name: local-qwen3-14b
+    litellm_params:
+      model: ollama_chat/qwen3:14b
+      api_base: http://host.docker.internal:11434
+
+  - model_name: local-qwen3-8b
+    litellm_params:
+      model: ollama_chat/qwen3:8b
+      api_base: http://host.docker.internal:11434
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  timeout: 45
+  fallbacks:
+    - {"cloud-default": ["cloud-qwen", "local-qwen3-8b"]}
+    - {"local-qwen3-14b": ["cloud-default"]}
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  max_budget: 15.0
+  budget_duration: 30d

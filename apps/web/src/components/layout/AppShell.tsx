@@ -25,8 +25,8 @@ import type { SimScenarioId } from '../../types/protocol';
 const NAV_ITEMS: { id: NavPage; label: string; icon: React.ElementType }[] = [
   { id: 'dashboard', label: '概览', icon: Activity },
   { id: 'workbench', label: '工作台', icon: Sparkles },
+  { id: 'tasks', label: '资产库', icon: Layers },
   { id: 'models', label: '模型库', icon: Box },
-  { id: 'tasks', label: '任务记录', icon: Layers },
   { id: 'guard', label: '防爆门禁', icon: ShieldCheck },
   { id: 'settings', label: '主机接口', icon: Server },
 ];
@@ -413,7 +413,39 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       )}
 
       {/* Main Scrollable Viewport */}
-      <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+      <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto pb-16 lg:pb-0">
+        {children}
+      </main>
+
+      {/* Mobile PWA Bottom Tab Bar */}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] lg:hidden"
+        style={{
+          backgroundColor: 'var(--bg-header)',
+          backdropFilter: 'blur(16px)',
+          borderTop: '1px solid var(--border-subtle)',
+        }}
+      >
+        {NAV_ITEMS.slice(0, 5).map((item) => {
+          const Icon = item.icon;
+          const active = page === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setPage(item.id)}
+              className="flex flex-1 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10.5px] transition-colors cursor-pointer"
+              style={{
+                color: active ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                fontWeight: active ? 600 : 500,
+              }}
+            >
+              <Icon className="h-4 w-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Subtle Tactile Floating Toasts */}
       {toasts.length > 0 && (

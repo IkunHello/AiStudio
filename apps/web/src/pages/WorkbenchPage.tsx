@@ -1,8 +1,15 @@
 import {
   ArrowUp,
+  Box,
+  CheckCircle2,
+  Cloud,
+  Cpu,
+  Download,
   Film,
   Image as ImageIcon,
   MessageSquare,
+  Mic,
+  Orbit,
   PanelRightClose,
   PanelRightOpen,
   ShieldAlert,
@@ -10,24 +17,30 @@ import {
   Sparkles,
   Square,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GuardVerdictCard } from '../components/shared/GuardVerdictCard';
 import { VramBar } from '../components/shared/VramBar';
+import { GaussianSplatViewer } from '../components/viewers/GaussianSplatViewer';
+import { GlbViewer } from '../components/viewers/GlbViewer';
+import { HoldToTalkButton } from '../components/voice/HoldToTalkButton';
 import { useStudio } from '../store/useStudioStore';
-import type { GuardSuggestion, ModelCategory } from '../types/protocol';
+import type { ComputeRouteMode, GuardSuggestion, ModelCategory } from '../types/protocol';
 
 const CATEGORY_TABS: { id: ModelCategory; label: string; icon: React.ElementType }[] = [
-  { id: 'text', label: '生文对话', icon: MessageSquare },
+  { id: 'text', label: 'Agent 对话', icon: MessageSquare },
   { id: 'image', label: 'AI 生图', icon: ImageIcon },
-  { id: 'video', label: 'AI 生视频', icon: Film },
+  { id: 'video', label: 'AI 视频', icon: Film },
+  { id: '3d', label: '3D (GLB)', icon: Box },
+  { id: '3dgs', label: '3DGS 重建', icon: Orbit },
 ];
 
-const QUICK_PROMPTS: Record<'text' | 'image' | 'video', string[]> = {
+const QUICK_PROMPTS: Record<'text' | 'image' | 'video' | '3d' | '3dgs', string[]> = {
   text: [
-    '帮我对比 Qwen3-14B 和 Qwen3-30B-A3B MoE 在 12G 显存 + 64G 内存下的实战取舍',
-    '写一段 Python 代码，通过 pynvml 读取 RTX 4070 Ti 显存与占用进程',
-    '如何防止本地生图与大模型推理同时运行导致 CUDA OOM？',
+    '对比一下今天用云端 DeepSeek 还是本地 Qwen3-14B 更划算，帮我规划一下显存分配',
+    '帮我写一段一句话生成概念图并自动经 ComfyUI 转 Hunyuan3D GLB 的 Dify 工作流思路',
+    '如何防止 Dify 直接调用本地 ComfyUI 绕过 4070 Ti 防爆门禁导致 OOM？',
   ],
   image: [
     '极简主义混凝土美术馆室内，清晨柔和斜射光束，建筑摄影，质感细腻',
@@ -38,17 +51,69 @@ const QUICK_PROMPTS: Record<'text' | 'image' | 'video', string[]> = {
     '航拍镜头缓缓掠过晨雾缭绕的松林湖面，电影级胶片色调，自然风动',
     '雨后霓虹东京小巷，镜头贴近湿润地面缓慢推进，真实水面反射光影',
   ],
+  '3d': [
+    '黑曜石与拉丝铝合金工业设计音频控制台，带旋钮与推子，PBR 贴图，适合导入 UE5',
+    '极简主义流线雕塑桌灯，雪花石膏灯罩与哑光黑金属底座，建筑产品级白模',
+  ],
+  '3dgs': [
+    '对上传的 118 帧极简中庭环拍视频执行 Brush 3DGS 重建，导出 .ksplat 预览与 UE5 .ply',
+    '重建个人桌面工作站 3D 高斯场景，限制 120 帧控制在 4070 Ti 12G 安全显存内',
+  ],
 };
+
+function triggerDownload(filename: string, content: string) {
+  const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function renderInlineMarkdown(text: string): React.ReactNode {
+  return text.split('\n').map((line, lineIdx) => {
+    const tokens = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return (
+      <React.Fragment key={lineIdx}>
+        {lineIdx > 0 && <br />}
+        {tokens.map((tok, i) => {
+          if (tok.startsWith('**') && tok.endsWith('**')) {
+            return (
+              <strong key={i} className="font-semibold">
+                {tok.slice(2, -2)}
+              </strong>
+            );
+          }
+          if (tok.startsWith('`') && tok.endsWith('`')) {
+            return (
+              <code
+                key={i}
+                className="font-mono-num rounded px-1.5 py-0.5 text-[12px]"
+                style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+              >
+                {tok.slice(1, -1)}
+              </code>
+            );
+          }
+          return <React.Fragment key={i}>{tok}</React.Fragment>;
+        })}
+      </React.Fragment>
+    );
+  });
+}
 
 export const WorkbenchPage: React.FC = () => {
   const {
     state,
+    theme,
     client,
+    setPage,
     pushToast,
     selectedWorkbenchModelId,
     setSelectedWorkbenchModelId,
   } = useStudio();
-  const { hardware, models, chatMessages, tasks, policy } = state;
+  const { hardware, models, chatMessages, tasks, assets, policy, routing } = state;
 
   const selectedModel = useMemo(
     () => models.find((m) => m.id === selectedWorkbenchModelId) || models[0],
@@ -65,8 +130,12 @@ export const WorkbenchPage: React.FC = () => {
   const [resolution, setResolution] = useState('1024x1024');
   const [steps, setSteps] = useState(8);
   const [durationSec, setDurationSec] = useState(5);
+  const [octreeRes, setOctreeRes] = useState(256);
+  const [splatFrames, setSplatFrames] = useState(120);
+  const [videoFileName, setVideoFileName] = useState('iphone16_courtyard_scan.mov');
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (selectedModel && selectedModel.category !== 'audio' && selectedModel.category !== category) {
@@ -94,8 +163,10 @@ export const WorkbenchPage: React.FC = () => {
   const currentParams = useMemo(() => {
     if (category === 'text') return { contextLength };
     if (category === 'image') return { resolution, steps };
-    return { durationSec, resolution: '960x540' };
-  }, [category, contextLength, resolution, steps, durationSec]);
+    if (category === 'video') return { durationSec, resolution: '960x540' };
+    if (category === '3d') return { octreeRes, steps: 24 };
+    return { splatFrames, videoFileName };
+  }, [category, contextLength, resolution, steps, durationSec, octreeRes, splatFrames, videoFileName]);
 
   const guard = useMemo(
     () =>
@@ -113,20 +184,43 @@ export const WorkbenchPage: React.FC = () => {
     [tasks, category]
   );
 
-  const latestMediaArtifact = useMemo(
-    () => tasks.find((t) => t.category === category && t.artifact)?.artifact,
-    [tasks, category]
-  );
+  const latestAssetForCategory = useMemo(() => {
+    const kind = category === '3d' ? 'glb' : category;
+    return assets.find((a) => a.kind === kind);
+  }, [assets, category]);
 
   const runningTextTask = useMemo(
     () => tasks.find((t) => t.category === 'text' && t.status === 'running'),
     [tasks]
   );
 
+  const isCloudActive =
+    activeModel.computeSource === 'cloud-api' || activeModel.computeSource === 'cloud-comfyui';
+
   const handleCategorySwitch = (next: ModelCategory) => {
     setCategory(next);
-    const first = models.find((m) => m.category === next);
-    if (first) setSelectedWorkbenchModelId(first.id);
+    const preferred =
+      next === 'text' && routing.mode !== 'local-only'
+        ? models.find((m) => m.id === 'deepseek-chat-cloud')
+        : models.find((m) => m.category === next);
+    if (preferred) setSelectedWorkbenchModelId(preferred.id);
+  };
+
+  const handleRouteSwitch = (mode: ComputeRouteMode) => {
+    client.updateRouting({ mode });
+    if (category === 'text') {
+      const targetId = mode === 'local-only' ? 'qwen3-14b-q4' : 'deepseek-chat-cloud';
+      setSelectedWorkbenchModelId(targetId);
+    }
+    pushToast({
+      tone: 'info',
+      title:
+        mode === 'auto-hybrid'
+          ? '已切至智能混合路由'
+          : mode === 'cloud-first'
+            ? '已切至云端优先（零本地显存）'
+            : '已切至纯本地隐私模式（Ollama）',
+    });
   };
 
   const handleApplySuggestion = (s: GuardSuggestion) => {
@@ -137,6 +231,14 @@ export const WorkbenchPage: React.FC = () => {
         tone: 'success',
         title: `已卸载 ${m?.name || '模型'}`,
         detail: `已释放约 ${s.freedVramGb?.toFixed(1)} GB 显存，现在可以安全执行。`,
+      });
+    } else if (s.action === 'fallback-cloud' && s.targetModelId) {
+      const m = models.find((x) => x.id === s.targetModelId);
+      setSelectedWorkbenchModelId(s.targetModelId);
+      pushToast({
+        tone: 'success',
+        title: `已切换至云端兜底：${m?.name || '云端算力'}`,
+        detail: '零本地显存占用，门禁已自动放行，可直接发送执行。',
       });
     } else if (s.action === 'switch-queue') {
       client.updatePolicy({ conflictMode: 'safe-queue' });
@@ -154,7 +256,7 @@ export const WorkbenchPage: React.FC = () => {
     }
   };
 
-  const handleSubmit = (overridePrompt?: string) => {
+  const handleSubmit = (overridePrompt?: string, voiceInput = false) => {
     const text = (overridePrompt ?? prompt).trim();
     if (!text) return;
 
@@ -162,6 +264,7 @@ export const WorkbenchPage: React.FC = () => {
       category,
       modelId: activeModel.id,
       prompt: text,
+      voiceInput,
       params: currentParams,
     });
 
@@ -169,7 +272,7 @@ export const WorkbenchPage: React.FC = () => {
       pushToast({
         tone: 'danger',
         title: '防爆门禁已拦截本次操作',
-        detail: res.guard.blockers[0]?.title || '存在显存或温度风险，无法执行。',
+        detail: res.guard.blockers[0]?.title || '存在显存或温度风险，可点击右侧一键卸载或切云端兜底。',
       });
       return;
     }
@@ -184,16 +287,30 @@ export const WorkbenchPage: React.FC = () => {
     }
   };
 
+  const handleExportUe5 = (assetId: string) => {
+    const bundle = client.exportAssetForUe5(assetId);
+    if (bundle) {
+      triggerDownload(bundle.filename, bundle.content);
+      pushToast({
+        tone: 'success',
+        title: '已导出 UE5 资产清单与导入配置',
+        detail: `已下载 ${bundle.filename}（含坐标系转换与比例参数）。`,
+      });
+    }
+  };
+
+  const activeCategoryKey = (category === 'audio' ? 'text' : category) as keyof typeof QUICK_PROMPTS;
+
   return (
-    <div className="mx-auto flex h-full min-h-0 max-w-[1340px] gap-5 px-4 py-5 sm:px-7 overflow-hidden">
+    <div className="mx-auto flex h-full min-h-0 max-w-[1360px] gap-5 px-4 py-5 sm:px-7 overflow-hidden">
       {/* Left/Center: Floating White Editorial AI Canvas */}
       <div className="surface-card flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Sub-header with Tactile Pill Tray */}
         <div
-          className="flex items-center justify-between gap-3 px-5 py-3.5"
+          className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5"
           style={{ borderBottom: '1px solid var(--border-subtle)' }}
         >
-          <div className="pill-tray inline-flex items-center gap-0.5">
+          <div className="pill-tray inline-flex flex-wrap items-center gap-0.5">
             {CATEGORY_TABS.map((tab) => {
               const Icon = tab.icon;
               const active = category === tab.id;
@@ -202,7 +319,7 @@ export const WorkbenchPage: React.FC = () => {
                   key={tab.id}
                   type="button"
                   onClick={() => handleCategorySwitch(tab.id)}
-                  className="inline-flex items-center gap-1.5 rounded-[9px] px-3.5 py-1.5 text-[12.5px] font-medium transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -221,7 +338,7 @@ export const WorkbenchPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => client.clearChat()}
-                className="btn-ghost inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] cursor-pointer"
+                className="btn-ghost inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[12px] cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">清空</span>
@@ -237,7 +354,7 @@ export const WorkbenchPage: React.FC = () => {
               ) : (
                 <PanelRightOpen className="h-3.5 w-3.5" />
               )}
-              <span className="hidden sm:inline">门禁与参数</span>
+              <span className="hidden sm:inline">门禁与路由</span>
             </button>
           </div>
         </div>
@@ -247,28 +364,24 @@ export const WorkbenchPage: React.FC = () => {
           {category === 'text' ? (
             <div className="mx-auto max-w-2xl space-y-6">
               {chatMessages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-center">
+                <div className="flex flex-col items-center justify-center py-10 text-center">
                   <div className="icon-orb flex h-12 w-12 items-center justify-center">
                     <Sparkles className="h-5 w-5" />
                   </div>
-                  <h2 className="mt-5 text-[22px] font-semibold tracking-tight">
-                    今天想用 4070 Ti 做点什么？
+                  <h2 className="mt-4 text-[19px] font-semibold tracking-tight">
+                    Kun AI Studio · 多模态 Agent 工作台
                   </h2>
-                  <p className="mt-2 max-w-md text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                    当前模型{' '}
-                    <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                      {activeModel.name}
-                    </span>
-                    （{activeModel.fitLabel}），右侧门禁实时守护显存与温度边界。
+                  <p className="mt-1.5 max-w-md text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                    Dify 编排 + LiteLLM 云端/本地混合路由 + SenseVoice CPU 语音输入，所有触碰本地显卡的调用统一经 FastAPI BFF 防爆门禁护航。
                   </p>
-                  <div className="mt-6 grid w-full max-w-lg grid-cols-1 gap-2 text-left">
+                  <div className="mt-6 grid w-full grid-cols-1 gap-2.5 text-left">
                     {QUICK_PROMPTS.text.map((q) => (
                       <button
                         key={q}
                         type="button"
-                        onClick={() => setPrompt(q)}
+                        onClick={() => handleSubmit(q)}
                         className="surface-panel px-4 py-3 text-[12.5px] transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
-                        style={{ color: 'var(--text-secondary)' }}
+                        style={{ color: 'var(--text-primary)' }}
                       >
                         {q}
                       </button>
@@ -279,57 +392,86 @@ export const WorkbenchPage: React.FC = () => {
                 chatMessages.map((msg) => (
                   <div
                     key={msg.id}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                    className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                   >
-                    {msg.role === 'user' ? (
-                      <div
-                        className="max-w-[82%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed"
-                        style={{
-                          backgroundColor: 'var(--bg-surface-2)',
-                          color: 'var(--text-primary)',
-                        }}
-                      >
-                        {msg.content}
+                    <div
+                      className={`max-w-[90%] rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed ${
+                        msg.role === 'user' ? 'btn-primary' : 'surface-panel'
+                      }`}
+                    >
+                      {msg.role === 'user' && msg.voiceInput && (
+                        <div className="mb-1 inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10.5px]">
+                          <Mic className="h-2.5 w-2.5" />
+                          <span>SenseVoice CPU 转写</span>
+                        </div>
+                      )}
+
+                      {msg.role === 'assistant' && msg.workflowSteps && msg.workflowSteps.length > 0 && (
+                        <div
+                          className="mb-2.5 space-y-1 rounded-xl px-3 py-2 text-[11.5px]"
+                          style={{
+                            backgroundColor: 'var(--bg-surface)',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        >
+                          {msg.workflowSteps.map((ws) => (
+                            <div key={ws.id} className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 min-w-0 truncate">
+                                <CheckCircle2
+                                  className="h-3 w-3 shrink-0"
+                                  style={{
+                                    color:
+                                      ws.status === 'done'
+                                        ? 'var(--status-safe)'
+                                        : 'var(--status-warn)',
+                                  }}
+                                />
+                                <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
+                                  {ws.label}
+                                </span>
+                              </span>
+                              <span
+                                className="font-mono-num shrink-0 text-[10.5px]"
+                                style={{ color: 'var(--text-tertiary)' }}
+                              >
+                                {ws.durationMs ? `${ws.durationMs}ms` : ws.engine}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="leading-relaxed">
+                        {msg.content ? renderInlineMarkdown(msg.content) : '正在流式生成中…'}
                       </div>
-                    ) : (
-                      <div className="w-full space-y-2">
-                        <div className="flex items-center gap-2 text-[11.5px]">
-                          <span className="squircle-badge flex h-5 w-5 items-center justify-center rounded-[6px] text-[10px] font-bold">
-                            K
-                          </span>
-                          <span className="font-semibold">{msg.modelName || activeModel.name}</span>
-                          {msg.streaming && (
-                            <span
-                              className="rounded-full px-2 py-0.5 text-[10.5px] font-medium"
-                              style={{
-                                backgroundColor: 'var(--bg-surface-2)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              本地流式生成中…
-                            </span>
+                    </div>
+
+                    {msg.role === 'assistant' && (
+                      <div
+                        className="mt-1.5 flex flex-wrap items-center gap-2 px-1 text-[11px] font-mono-num"
+                        style={{ color: 'var(--text-tertiary)' }}
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          {msg.routeSource === 'cloud-api' ? (
+                            <Cloud className="h-3 w-3" />
+                          ) : (
+                            <Cpu className="h-3 w-3" />
                           )}
-                        </div>
-                        <div className="pl-7 text-[14px] leading-[1.7] whitespace-pre-wrap">
-                          {msg.content || '...'}
-                          {msg.streaming && (
-                            <span
-                              className="ml-1 inline-block h-3.5 w-1.5 animate-pulse align-middle rounded-xs"
-                              style={{ backgroundColor: 'var(--text-primary)' }}
-                            />
-                          )}
-                        </div>
-                        {msg.metrics && !msg.streaming && (
-                          <div
-                            className="pl-7 flex flex-wrap items-center gap-3 text-[11px] font-mono-num"
-                            style={{ color: 'var(--text-tertiary)' }}
-                          >
-                            <span>首字 {msg.metrics.ttftMs}ms</span>
+                          <span>{msg.modelName}</span>
+                        </span>
+                        {msg.metrics && (
+                          <>
                             <span>·</span>
                             <span>{msg.metrics.tokensPerSec} tok/s</span>
                             <span>·</span>
-                            <span>显存 {msg.metrics.vramUsedGb.toFixed(1)} GB</span>
-                          </div>
+                            <span>TTFT {msg.metrics.ttftMs}ms</span>
+                            <span>·</span>
+                            <span>
+                              {msg.metrics.vramUsedGb === 0
+                                ? `0G 显存 · ¥${(msg.metrics.costCny ?? 0.003).toFixed(3)}`
+                                : `${msg.metrics.vramUsedGb}G 显存`}
+                            </span>
+                          </>
                         )}
                       </div>
                     )}
@@ -339,38 +481,28 @@ export const WorkbenchPage: React.FC = () => {
               <div ref={chatEndRef} />
             </div>
           ) : (
-            <div className="mx-auto max-w-2xl space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-[19px] font-semibold tracking-tight">
-                    {category === 'image' ? 'AI 生图画布' : 'AI 短视频画布'}
-                  </h2>
-                  <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-                    {activeModel.name} · {activeModel.quantization} · {activeModel.estimatedSpeed}
-                  </p>
-                </div>
-                <span
-                  className="rounded-full px-2.5 py-1 text-[11px] font-medium"
-                  style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
-                >
-                  {activeModel.fitLabel}
-                </span>
-              </div>
-
+            <div className="mx-auto max-w-3xl space-y-5">
+              {/* Active Task Progress Bar */}
               {activeMediaTask && (
-                <div className="surface-panel p-4 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-semibold">{activeMediaTask.title}</span>
+                <div className="surface-panel p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className="h-2.5 w-2.5 animate-pulse rounded-full"
+                        style={{ backgroundColor: 'var(--status-safe-dot)' }}
+                      />
+                      <span className="text-[14px] font-semibold">{activeMediaTask.title}</span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => client.cancelTask(activeMediaTask.id)}
-                      className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer"
+                      className="rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer"
                       style={{
                         backgroundColor: 'var(--status-danger-soft)',
                         color: 'var(--status-danger)',
                       }}
                     >
-                      <Square className="h-3 w-3" /> 中止
+                      中止任务
                     </button>
                   </div>
                   <div
@@ -378,7 +510,7 @@ export const WorkbenchPage: React.FC = () => {
                     style={{ backgroundColor: 'var(--bg-surface)' }}
                   >
                     <div
-                      className="h-full rounded-full transition-all duration-500"
+                      className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${activeMediaTask.progressPct}%`,
                         backgroundColor: 'var(--text-primary)',
@@ -395,106 +527,153 @@ export const WorkbenchPage: React.FC = () => {
                 </div>
               )}
 
-              {latestMediaArtifact?.previewDataUrl ? (
+              {/* 3DGS Video Upload Dropzone */}
+              {category === '3dgs' && (
                 <div
-                  className="overflow-hidden rounded-2xl"
-                  style={{ border: '1px solid var(--border-subtle)' }}
+                  className="surface-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  style={{ borderStyle: 'dashed', borderColor: 'var(--border-strong)' }}
                 >
-                  <img
-                    src={latestMediaArtifact.previewDataUrl}
-                    alt={latestMediaArtifact.title}
-                    className="w-full object-cover max-h-[340px]"
-                  />
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
-                    style={{ backgroundColor: 'var(--bg-table-head)' }}
-                  >
-                    <div className="text-[13px] font-semibold">{latestMediaArtifact.title}</div>
-                    <div
-                      className="flex flex-wrap gap-3 text-[11px] font-mono-num"
-                      style={{ color: 'var(--text-tertiary)' }}
-                    >
-                      {Object.entries(latestMediaArtifact.meta).map(([k, v]) => (
-                        <span key={k}>
-                          {k}: {v}
-                        </span>
-                      ))}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="icon-orb flex h-9 w-9 shrink-0 items-center justify-center">
+                      <Upload className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold truncate">
+                        已选实拍素材：{videoFileName}
+                      </div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                        流水线：ffmpeg 抽帧 ({splatFrames} 帧) → COLMAP/glomap → Brush WGPU → .ksplat + UE5 .ply
+                      </div>
                     </div>
                   </div>
-                </div>
-              ) : (
-                <div
-                  className="flex flex-col items-center justify-center rounded-2xl py-14 text-center px-6"
-                  style={{
-                    backgroundColor: 'var(--bg-table-head)',
-                    border: '1px dashed var(--border-strong)',
-                  }}
-                >
-                  <div className="icon-orb flex h-11 w-11 items-center justify-center">
-                    {category === 'image' ? (
-                      <ImageIcon className="h-5 w-5" />
-                    ) : (
-                      <Film className="h-5 w-5" />
-                    )}
-                  </div>
-                  <p className="mt-3.5 text-[14px] font-semibold">
-                    输入画面描述，体验防爆门禁护航下的本地生成
-                  </p>
-                  <p className="mt-1 text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                    显存不足时右侧门禁立即拦截，并支持原地一键释放空闲模型
-                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="video/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) {
+                        setVideoFileName(f.name);
+                        pushToast({ tone: 'info', title: `已载入视频：${f.name}` });
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="btn-tactile shrink-0 rounded-[10px] px-3.5 py-2 text-[12px] font-medium cursor-pointer"
+                  >
+                    选择手机视频
+                  </button>
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-2">
-                {QUICK_PROMPTS[category === 'video' ? 'video' : 'image'].map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => setPrompt(q)}
-                    className="btn-tactile rounded-full px-3.5 py-1.5 text-[11.5px] cursor-pointer"
-                  >
-                    {q.slice(0, 26)}...
-                  </button>
-                ))}
+              {/* Interactive Live Preview Canvas for 3D / 3DGS / Image / Video */}
+              {category === '3d' ? (
+                <div className="space-y-3">
+                  <GlbViewer
+                    url={latestAssetForCategory?.previewUrl}
+                    preset={latestAssetForCategory?.proceduralPreset || 'audio-console'}
+                    theme={theme}
+                    polyCount={latestAssetForCategory?.metrics.polyCount || 42680}
+                    className="h-[340px]"
+                  />
+                  {latestAssetForCategory && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12px]">
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        当前预览：<strong style={{ color: 'var(--text-primary)' }}>{latestAssetForCategory.title}</strong>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleExportUe5(latestAssetForCategory.id)}
+                          className="btn-tactile inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          一键导出 UE5
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPage('tasks')}
+                          className="btn-ghost rounded-[9px] px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+                        >
+                          在资产库查看全部 →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : category === '3dgs' ? (
+                <div className="space-y-3">
+                  <GaussianSplatViewer
+                    url={latestAssetForCategory?.previewUrl}
+                    preset={latestAssetForCategory?.proceduralPreset || 'courtyard-splat'}
+                    splatCount={latestAssetForCategory?.metrics.splatCount || 284500}
+                    fileSizeMb={latestAssetForCategory?.metrics.fileSizeMb || 16.8}
+                    className="h-[340px]"
+                  />
+                  {latestAssetForCategory && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12px]">
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        当前高斯场：<strong style={{ color: 'var(--text-primary)' }}>{latestAssetForCategory.title}</strong>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleExportUe5(latestAssetForCategory.id)}
+                          className="btn-tactile inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          导出 UE5 (.ply 包)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPage('tasks')}
+                          className="btn-ghost rounded-[9px] px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+                        >
+                          进入资产库 →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : latestAssetForCategory?.thumbnailUrl ? (
+                <div className="overflow-hidden rounded-2xl" style={{ border: '1px solid var(--border-subtle)' }}>
+                  <img
+                    src={latestAssetForCategory.thumbnailUrl}
+                    alt={latestAssetForCategory.title}
+                    className="max-h-[320px] w-full object-cover"
+                  />
+                </div>
+              ) : null}
+
+              {/* Quick Prompts */}
+              <div className="space-y-2">
+                <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-tertiary)' }}>
+                  快捷灵感提示词（点击一键填充）
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {QUICK_PROMPTS[activeCategoryKey].map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      onClick={() => setPrompt(q)}
+                      className="surface-panel px-3.5 py-2.5 text-left text-[12px] transition-colors hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
         </div>
 
-        {/* Bottom Tactile Composer */}
-        <div
-          className="shrink-0 px-5 py-4 sm:px-8"
-          style={{ borderTop: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-table-head)' }}
-        >
-          <div className="mx-auto max-w-2xl">
-            {!guard.allowed && (
-              <div
-                className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-[12px]"
-                style={{
-                  backgroundColor: 'var(--status-danger-soft)',
-                  border: '1px solid rgba(220,38,38,0.2)',
-                  color: 'var(--status-danger)',
-                }}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <ShieldAlert className="h-4 w-4 shrink-0" />
-                  <span className="truncate font-medium">
-                    无法执行：{guard.blockers[0]?.title}
-                  </span>
-                </div>
-                {guard.suggestions[0] && (
-                  <button
-                    type="button"
-                    onClick={() => handleApplySuggestion(guard.suggestions[0])}
-                    className="btn-primary shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer"
-                  >
-                    {guard.suggestions[0].label}
-                  </button>
-                )}
-              </div>
-            )}
-
+        {/* Bottom Floating Prompt Composer with Voice */}
+        <div className="px-4 pb-4 pt-2 sm:px-6 sm:pb-5">
+          <div className="mx-auto max-w-3xl">
             <div
               className="rounded-2xl p-2.5 transition-all"
               style={{
@@ -515,15 +694,19 @@ export const WorkbenchPage: React.FC = () => {
                 }}
                 placeholder={
                   category === 'text'
-                    ? `给 ${activeModel.name} 发消息… (Enter 发送，Shift+Enter 换行)`
+                    ? `向 ${activeModel.name} 提问或按右侧语音键说话… (Enter 发送)`
                     : category === 'image'
                       ? `描述你想用 ${activeModel.name} 生成的画面…`
-                      : `描述你想用 ${activeModel.name} 生成的视频镜头…`
+                      : category === '3d'
+                        ? `描述你想用 ${activeModel.name} 生成的 3D 模型（直出 GLB 可导 UE5）…`
+                        : category === '3dgs'
+                          ? `输入本次 3DGS 重建备注或直接点击开始训练 ${videoFileName}…`
+                          : `描述你想用 ${activeModel.name} 生成的视频镜头…`
                 }
                 className="w-full resize-none bg-transparent px-2.5 py-1 text-[13.5px] outline-none placeholder:text-[var(--text-tertiary)]"
               />
 
-              <div className="mt-1 flex items-center justify-between gap-2 px-1.5">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 px-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
                   <span
                     className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium"
@@ -532,9 +715,11 @@ export const WorkbenchPage: React.FC = () => {
                     <span
                       className="h-1.5 w-1.5 rounded-full"
                       style={{
-                        backgroundColor: activeModel.loaded
+                        backgroundColor: isCloudActive
                           ? 'var(--status-safe-dot)'
-                          : 'var(--text-tertiary)',
+                          : activeModel.loaded
+                            ? 'var(--status-safe-dot)'
+                            : 'var(--text-tertiary)',
                       }}
                     />
                     {activeModel.name}
@@ -545,47 +730,77 @@ export const WorkbenchPage: React.FC = () => {
                       color: !guard.allowed ? 'var(--status-danger)' : 'var(--text-tertiary)',
                     }}
                   >
-                    预计 {guard.projectedVramGb.toFixed(1)}/{guard.vramSafeLimitGb.toFixed(1)}G
+                    {isCloudActive
+                      ? 'Cloud · 0G 本地显存'
+                      : `预计 ${guard.projectedVramGb.toFixed(1)}/${guard.vramSafeLimitGb.toFixed(1)}G`}
                   </span>
                 </div>
 
-                {runningTextTask && category === 'text' ? (
-                  <button
-                    type="button"
-                    onClick={() => client.cancelTask(runningTextTask.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: 'var(--status-danger-soft)',
-                      color: 'var(--status-danger)',
-                    }}
-                  >
-                    <Square className="h-3 w-3" /> 停止
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!guard.allowed || !prompt.trim()}
-                    onClick={() => handleSubmit()}
-                    className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-[12px] font-medium cursor-pointer"
-                  >
-                    {!guard.allowed ? (
-                      <>
-                        <ShieldAlert className="h-3.5 w-3.5" />
-                        <span>风险拦截</span>
-                      </>
-                    ) : guard.willQueue ? (
-                      <>
-                        <span>加入安全队列</span>
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </>
-                    ) : (
-                      <>
-                        <span>{category === 'text' ? '发送' : '开始生成'}</span>
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </>
-                    )}
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {category === 'text' && (
+                    <HoldToTalkButton
+                      disabled={!guard.allowed}
+                      transcribeFn={(blob, fb) => client.transcribeVoiceBlob(blob, fb)}
+                      onTranscribed={(text) => {
+                        pushToast({
+                          tone: 'success',
+                          title: 'SenseVoice CPU 转写完成',
+                          detail: '已自动发送至 Agent 工作流。',
+                        });
+                        handleSubmit(text, true);
+                      }}
+                    />
+                  )}
+
+                  {runningTextTask && category === 'text' ? (
+                    <button
+                      type="button"
+                      onClick={() => client.cancelTask(runningTextTask.id)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-medium cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--status-danger-soft)',
+                        color: 'var(--status-danger)',
+                      }}
+                    >
+                      <Square className="h-3 w-3" /> 停止
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!guard.allowed || (!prompt.trim() && category !== '3dgs')}
+                      onClick={() =>
+                        handleSubmit(
+                          prompt.trim() ||
+                            (category === '3dgs' ? `Brush 3DGS 重建：${videoFileName} (${splatFrames}帧)` : '')
+                        )
+                      }
+                      className="btn-primary inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3.5 text-[12px] font-medium cursor-pointer"
+                    >
+                      {!guard.allowed ? (
+                        <>
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          <span>风险拦截</span>
+                        </>
+                      ) : guard.willQueue ? (
+                        <>
+                          <span>加入安全队列</span>
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </>
+                      ) : (
+                        <>
+                          <span>
+                            {category === 'text'
+                              ? '发送'
+                              : category === '3dgs'
+                                ? '启动重建'
+                                : '开始生成'}
+                          </span>
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -594,7 +809,45 @@ export const WorkbenchPage: React.FC = () => {
 
       {/* Right Collapsible Sculpted Inspector */}
       {inspectorOpen && (
-        <aside className="surface-card hidden md:flex w-[340px] shrink-0 flex-col overflow-y-auto p-5 space-y-5">
+        <aside className="surface-card hidden md:flex w-[348px] shrink-0 flex-col overflow-y-auto p-5 space-y-5">
+          {/* Hybrid Compute Route Switch */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                算力路由策略
+              </span>
+              <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                今日 ¥{routing.todayCloudCostCny.toFixed(2)}
+              </span>
+            </div>
+            <div className="pill-tray grid grid-cols-3 gap-0.5">
+              {(
+                [
+                  { id: 'auto-hybrid', label: '智能混合' },
+                  { id: 'cloud-first', label: '云端优先' },
+                  { id: 'local-only', label: '纯本地' },
+                ] as const
+              ).map((r) => {
+                const active = routing.mode === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => handleRouteSwitch(r.id)}
+                    className="rounded-[9px] py-1.5 text-[11.5px] font-medium transition-all cursor-pointer"
+                    style={{
+                      backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                      color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      boxShadow: active ? 'var(--shadow-card)' : 'none',
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4" style={{ color: 'var(--text-tertiary)' }} />
@@ -604,7 +857,7 @@ export const WorkbenchPage: React.FC = () => {
               className="font-mono-num rounded-md px-2 py-0.5 text-[10.5px] font-medium"
               style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
             >
-              Pre-Flight
+              {isCloudActive ? 'Cloud Bypass' : 'Pre-Flight'}
             </span>
           </div>
 
@@ -612,7 +865,7 @@ export const WorkbenchPage: React.FC = () => {
 
           <div className="surface-panel p-4 space-y-3">
             <div className="flex items-center justify-between text-[12px]">
-              <span style={{ color: 'var(--text-secondary)' }}>显存预测（含本次）</span>
+              <span style={{ color: 'var(--text-secondary)' }}>4070 Ti 显存预测</span>
               <span
                 className="font-mono-num font-semibold"
                 style={{
@@ -644,11 +897,13 @@ export const WorkbenchPage: React.FC = () => {
           {/* Model Picker */}
           <div className="space-y-2">
             <div className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              执行模型
+              执行引擎 / 模型
             </div>
             <div className="space-y-1.5">
               {categoryModels.map((m) => {
                 const selected = m.id === activeModel.id;
+                const cloud =
+                  m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui';
                 return (
                   <button
                     key={m.id}
@@ -662,16 +917,28 @@ export const WorkbenchPage: React.FC = () => {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12.5px] font-semibold">{m.name}</span>
-                      {m.loaded && (
+                      {cloud ? (
                         <span
                           className="rounded-full px-2 py-0.5 text-[10px] font-medium"
                           style={{
-                            backgroundColor: 'var(--status-safe-soft)',
-                            color: 'var(--status-safe)',
+                            backgroundColor: 'var(--accent-blue-soft)',
+                            color: 'var(--text-primary)',
                           }}
                         >
-                          已驻留
+                          Cloud · 0G
                         </span>
+                      ) : (
+                        m.loaded && (
+                          <span
+                            className="rounded-full px-2 py-0.5 text-[10px] font-medium"
+                            style={{
+                              backgroundColor: 'var(--status-safe-soft)',
+                              color: 'var(--status-safe)',
+                            }}
+                          >
+                            已驻留
+                          </span>
+                        )
                       )}
                     </div>
                     <div
@@ -680,7 +947,9 @@ export const WorkbenchPage: React.FC = () => {
                     >
                       <span>{m.quantization}</span>
                       <span>
-                        ~{m.vramBaseGb}G 显存 · ~{m.ramBaseGb}G 内存
+                        {cloud
+                          ? m.costHint || '按量 API'
+                          : `~${m.vramBaseGb}G 显存 · ~${m.ramBaseGb}G 内存`}
                       </span>
                     </div>
                   </button>
@@ -691,7 +960,7 @@ export const WorkbenchPage: React.FC = () => {
 
           {/* Task Parameters */}
           <div className="surface-panel p-4 space-y-3.5">
-            <div className="text-[12px] font-semibold">任务参数（实时联动显存）</div>
+            <div className="text-[12px] font-semibold">任务参数（实时联动门禁）</div>
 
             {category === 'text' && (
               <div className="space-y-2">
@@ -772,6 +1041,52 @@ export const WorkbenchPage: React.FC = () => {
                       }`}
                     >
                       {sec}s
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {category === '3d' && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-[12px]">
+                  <span style={{ color: 'var(--text-secondary)' }}>Octree 网格精度</span>
+                  <span className="font-mono-num font-semibold">{octreeRes}³</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[192, 256, 384].map((res) => (
+                    <button
+                      key={res}
+                      type="button"
+                      onClick={() => setOctreeRes(res)}
+                      className={`rounded-lg py-1.5 text-[11.5px] font-mono-num font-medium cursor-pointer ${
+                        octreeRes === res ? 'btn-primary' : 'btn-tactile'
+                      }`}
+                    >
+                      {res}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {category === '3dgs' && (
+              <div className="space-y-2">
+                <div className="flex justify-between text-[12px]">
+                  <span style={{ color: 'var(--text-secondary)' }}>COLMAP 抽帧上限</span>
+                  <span className="font-mono-num font-semibold">{splatFrames} 帧</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[80, 120, 160].map((cnt) => (
+                    <button
+                      key={cnt}
+                      type="button"
+                      onClick={() => setSplatFrames(cnt)}
+                      className={`rounded-lg py-1.5 text-[11.5px] font-mono-num font-medium cursor-pointer ${
+                        splatFrames === cnt ? 'btn-primary' : 'btn-tactile'
+                      }`}
+                    >
+                      {cnt} 帧
                     </button>
                   ))}
                 </div>

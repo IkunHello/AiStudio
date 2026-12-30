@@ -1,0 +1,33 @@
+# Kun AI Studio — WSL2 Docker Layer (Orchestration & Model Gateway)
+# GPU-bound engines (Ollama, ComfyUI, 3DGS Worker) and FastAPI BFF run natively on Windows host.
+# All container ports bind strictly to 127.0.0.1; external access MUST pass through FastAPI BFF.
+
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: kun-litellm
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - ./litellm_config.yaml:/app/config.yaml:ro
+    environment:
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-kun-litellm-local}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY:-}
+      - SILICONFLOW_API_KEY=${SILICONFLOW_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--host", "0.0.0.0"]
+    mem_limit: 512m
+
+# Note on Dify:
+# Clone https://github.com/langgenius/dify into infra/dify and start its docker/docker-compose.yaml
+# with EXPOSE_NGINX_PORT=8080 bound to 127.0.0.1.
+# In Dify:
+#   1. Add "OpenAI-API-compatible" model provider pointing to http://host.docker.internal:4000/v1
+#      using LITELLM_MASTER_KEY so Dify can switch seamlessly between cloud-default & local-privacy.
+#   2. Configure HTTP Request tool nodes to call FastAPI BFF internal dispatch endpoint:
+#      http://host.docker.internal:8420/api/v1/internal/dispatch/{image|video|3d|3dgs}
+#      with header X-Internal-Secret: ${KUN_INTERNAL_SECRET}
+#      (NEVER call ComfyUI directly from Dify — BFF enforces 12GB VRAM Resource Guard & GPU Lock!)

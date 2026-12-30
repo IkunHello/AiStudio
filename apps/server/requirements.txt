@@ -1,0 +1,12 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+httpx>=0.27.0
+websockets>=13.0
+python-multipart>=0.0.12
+psutil>=6.0.0
+# Optional Windows GPU & Voice extras (install on Windows 4070 Ti host):
+# nvidia-ml-py>=12.560.30
+# edge-tts>=6.1.12
+# sherpa-onnx>=1.10.0

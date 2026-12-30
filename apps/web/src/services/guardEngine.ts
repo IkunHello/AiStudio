@@ -10,17 +10,20 @@ import type {
 
 /**
  * Computes additional VRAM & RAM overhead based on task parameters
- * (context length, image resolution, video duration).
+ * (context length, image resolution, video duration, 3D octree, 3DGS frame count).
  */
 export function estimateTaskCost(
   model: ModelProfile,
   params?: GuardCheckRequest['params']
 ): { vramGb: number; ramGb: number } {
+  if (model.computeSource === 'cloud-api' || model.computeSource === 'cloud-comfyui') {
+    return { vramGb: 0, ramGb: 0 };
+  }
+
   let vram = model.vramBaseGb;
   let ram = model.ramBaseGb;
 
   if (model.category === 'text' && params?.contextLength) {
-    // KV cache grows with context length
     if (params.contextLength >= 32768) {
       vram += 1.6;
       ram += 0.8;
@@ -50,6 +53,26 @@ export function estimateTaskCost(
     }
   }
 
+  if (model.category === '3d' && params?.octreeRes) {
+    if (params.octreeRes >= 384) {
+      vram += 1.2;
+      ram += 4.5;
+    } else if (params.octreeRes >= 256) {
+      vram += 0.3;
+      ram += 1.5;
+    }
+  }
+
+  if (model.category === '3dgs' && params?.splatFrames) {
+    if (params.splatFrames >= 160) {
+      vram += 1.6;
+      ram += 6.0;
+    } else if (params.splatFrames >= 120) {
+      vram += 0.7;
+      ram += 2.5;
+    }
+  }
+
   return {
     vramGb: Number(vram.toFixed(2)),
     ramGb: Number(ram.toFixed(2)),
@@ -58,8 +81,9 @@ export function estimateTaskCost(
 
 /**
  * Deterministic Pre-Flight Resource Guard Evaluator.
- * Strictly blocks any action that risks VRAM OOM, RAM exhaustion,
- * thermal overload, or exclusive GPU collision.
+ * Strictly blocks any local GPU action that risks VRAM OOM, RAM exhaustion,
+ * thermal overload, or exclusive GPU collision — and offers 1-click recovery
+ * including unloading idle Ollama models or falling back to Cloud APIs.
  */
 export function evaluateGuardCheck(
   req: GuardCheckRequest,
@@ -79,15 +103,6 @@ export function evaluateGuardCheck(
   const ramSafeLimitGb = Number(
     Math.max(8, ramTotalGb - policy.ramSafetyMarginGb).toFixed(2)
   );
-
-  if (!hardware.online) {
-    blockers.push({
-      code: 'HOST_OFFLINE',
-      severity: 'block',
-      title: '算力主机离线',
-      detail: '无法连接到 Windows 主机，请检查主机开机状态或网络隧道连接。',
-    });
-  }
 
   if (!model) {
     return {
@@ -116,14 +131,52 @@ export function evaluateGuardCheck(
     };
   }
 
+  const isCloudModel =
+    model.computeSource === 'cloud-api' || model.computeSource === 'cloud-comfyui';
+
+  // Cloud-routed models consume 0 local VRAM/RAM and bypass local GPU thermal/game/VRAM locks
+  if (isCloudModel) {
+    return {
+      allowed: true,
+      willQueue: false,
+      riskLevel: 'safe',
+      estimatedVramGb: 0,
+      estimatedRamGb: 0,
+      currentVramUsedGb: hardware.gpu.vramUsedGb,
+      projectedVramGb: hardware.gpu.vramUsedGb,
+      vramSafeLimitGb,
+      vramTotalGb,
+      currentRamUsedGb: hardware.memory.usedGb,
+      projectedRamGb: hardware.memory.usedGb,
+      ramSafeLimitGb,
+      ramTotalGb,
+      blockers: [],
+      suggestions: [],
+    };
+  }
+
+  if (!hardware.online) {
+    blockers.push({
+      code: 'HOST_OFFLINE',
+      severity: 'block',
+      title: '算力主机离线',
+      detail: '无法连接到 Windows 主机，请检查主机开机状态或 Tailscale / Cloudflare 隧道连接。',
+    });
+  }
+
   const rawCost = estimateTaskCost(model, req.params);
-  // If model is already loaded in VRAM, incremental VRAM is only KV cache / activation overhead
-  const incrementalVramGb = model.loaded
-    ? Number(Math.max(0.3, rawCost.vramGb - model.vramBaseGb + 0.35).toFixed(2))
-    : rawCost.vramGb;
-  const incrementalRamGb = model.loaded
-    ? Number(Math.max(0.2, rawCost.ramGb - model.ramBaseGb + 0.3).toFixed(2))
-    : rawCost.ramGb;
+  const incrementalVramGb =
+    rawCost.vramGb === 0
+      ? 0
+      : model.loaded
+        ? Number(Math.max(0.3, rawCost.vramGb - model.vramBaseGb + 0.35).toFixed(2))
+        : rawCost.vramGb;
+  const incrementalRamGb =
+    rawCost.ramGb === 0
+      ? 0
+      : model.loaded
+        ? Number(Math.max(0.2, rawCost.ramGb - model.ramBaseGb + 0.3).toFixed(2))
+        : rawCost.ramGb;
 
   const currentVramUsedGb = hardware.gpu.vramUsedGb;
   const projectedVramGb = Number((currentVramUsedGb + incrementalVramGb).toFixed(2));
@@ -145,8 +198,8 @@ export function evaluateGuardCheck(
     });
   }
 
-  // 2. Thermal Trip Guard (Hysteresis managed in server/simulator state)
-  if (hardware.guardState.thermalTripped) {
+  // 2. Thermal Trip Guard
+  if (hardware.guardState.thermalTripped && model.vramBaseGb > 0) {
     blockers.push({
       code: 'THERMAL_TRIP',
       severity: 'block',
@@ -182,22 +235,15 @@ export function evaluateGuardCheck(
   }
 
   // 4. VRAM Overflow Check
-  // Note: If task will queue behind an active exclusive task, only check static/external VRAM ceiling
   const vramBaselineForCheck = willQueue
-    ? Number(
-        (
-          hardware.gpu.vramSystemGb +
-          hardware.gpu.vramExternalGb +
-          (model.loaded ? 0 : 0)
-        ).toFixed(2)
-      )
+    ? Number((hardware.gpu.vramSystemGb + hardware.gpu.vramExternalGb).toFixed(2))
     : currentVramUsedGb;
 
   const vramCheckTotal = willQueue
     ? Number((vramBaselineForCheck + rawCost.vramGb).toFixed(2))
     : projectedVramGb;
 
-  if (vramCheckTotal > vramSafeLimitGb) {
+  if (incrementalVramGb > 0 && vramCheckTotal > vramSafeLimitGb) {
     const overflowGb = Number((vramCheckTotal - vramSafeLimitGb).toFixed(2));
     const extHint =
       hardware.gpu.vramExternalGb > 0.5
@@ -211,8 +257,14 @@ export function evaluateGuardCheck(
       detail: `当前已用 ${currentVramUsedGb.toFixed(1)} GB${extHint}，叠加本操作预计达 ${vramCheckTotal.toFixed(1)} GB，超出安全上限 ${vramSafeLimitGb.toFixed(1)} GB（超出 ${overflowGb.toFixed(1)} GB）。`,
     });
 
-    // Offer 1-click unload for any idle loaded models that aren't the target
-    const unloadable = models.filter((m) => m.loaded && m.id !== model.id);
+    const unloadable = models.filter(
+      (m) =>
+        m.loaded &&
+        m.id !== model.id &&
+        m.vramBaseGb > 0 &&
+        m.computeSource !== 'cloud-api' &&
+        m.computeSource !== 'cloud-comfyui'
+    );
     for (const m of unloadable) {
       suggestions.push({
         id: `unload-${m.id}`,
@@ -223,11 +275,11 @@ export function evaluateGuardCheck(
       });
     }
 
-    // Suggest lighter alternative in the same category
     const lighter = models.find(
       (m) =>
         m.category === model.category &&
         m.id !== model.id &&
+        m.computeSource === 'local-4070ti' &&
         m.vramBaseGb < model.vramBaseGb - 1.0
     );
     if (lighter) {
@@ -240,8 +292,8 @@ export function evaluateGuardCheck(
     }
   }
 
-  // 5. System RAM Overflow Check (important for 64GB Offload models like Wan 2.2 14B)
-  if (projectedRamGb > ramSafeLimitGb) {
+  // 5. System RAM Overflow Check
+  if (incrementalRamGb > 0 && projectedRamGb > ramSafeLimitGb) {
     blockers.push({
       code: 'RAM_OVERFLOW',
       severity: 'block',
@@ -253,7 +305,10 @@ export function evaluateGuardCheck(
   // 6. Disk Free Space Check
   if (
     hardware.disk.freeGb < policy.diskMinFreeGb &&
-    (model.category === 'video' || model.category === 'image')
+    (model.category === 'video' ||
+      model.category === 'image' ||
+      model.category === '3d' ||
+      model.category === '3dgs')
   ) {
     blockers.push({
       code: 'DISK_LOW',
@@ -263,13 +318,30 @@ export function evaluateGuardCheck(
     });
   }
 
+  // 7. Cloud Fallback Suggestion whenever local GPU is blocked
+  if (blockers.length > 0 && policy.allowCloudFallback && req.actionType === 'run-task') {
+    const cloudAlt = models.find(
+      (m) =>
+        m.category === model.category &&
+        (m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui')
+    );
+    if (cloudAlt) {
+      suggestions.push({
+        id: `cloud-${cloudAlt.id}`,
+        label: `一键切云端兜底：${cloudAlt.name}（0 本地显存）`,
+        action: 'fallback-cloud',
+        targetModelId: cloudAlt.id,
+      });
+    }
+  }
+
   const allowed = blockers.length === 0;
   let riskLevel: 'safe' | 'caution' | 'blocked' = 'safe';
   if (!allowed) {
     riskLevel = 'blocked';
   } else if (
     willQueue ||
-    projectedVramGb > vramSafeLimitGb - 1.0 ||
+    (incrementalVramGb > 0 && projectedVramGb > vramSafeLimitGb - 1.0) ||
     (hardware.gpu.tempC.value !== null &&
       hardware.gpu.tempC.value >= policy.gpuTempTripC - 6)
   ) {

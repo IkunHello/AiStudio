@@ -15,6 +15,8 @@ import { useStudio } from '../store/useStudioStore';
 import type { ModelCategory, ModelProfile } from '../types/protocol';
 
 const MONOGRAMS: Record<string, string> = {
+  'deepseek-chat-cloud': 'DS',
+  'qwen-plus-cloud': 'QP',
   'qwen3-14b-q4': 'Q3',
   'qwen3-8b-q8': 'Q8',
   'qwen3-30b-a3b-moe': '30B',
@@ -27,6 +29,12 @@ const MONOGRAMS: Record<string, string> = {
   'ltx-2-distilled': 'LX',
   'wan22-ti2v-5b': 'W5',
   'wan22-14b-i2v': 'W14',
+  'runninghub-wan-cloud': 'RW',
+  'hunyuan3d-v2': 'H3D',
+  'runninghub-hunyuan3d-cloud': 'C3D',
+  'brush-3dgs': 'BR',
+  'gsplat-cuda': 'GS',
+  'sensevoice-edge-tts': 'SV',
   'whisper-v3-turbo': 'WS',
 };
 
@@ -39,7 +47,9 @@ export const ModelsPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
 
   const vramSafeLimit = Number((hardware.gpu.vramTotalGb - policy.vramSafetyMarginGb).toFixed(1));
-  const loadedModels = models.filter((m) => m.loaded);
+  const loadedModels = models.filter(
+    (m) => m.loaded && m.vramBaseGb > 0 && m.computeSource !== 'cloud-api' && m.computeSource !== 'cloud-comfyui'
+  );
 
   const counts = useMemo(
     () => ({
@@ -47,6 +57,8 @@ export const ModelsPage: React.FC = () => {
       text: models.filter((m) => m.category === 'text').length,
       image: models.filter((m) => m.category === 'image').length,
       video: models.filter((m) => m.category === 'video').length,
+      '3d': models.filter((m) => m.category === '3d').length,
+      '3dgs': models.filter((m) => m.category === '3dgs').length,
       audio: models.filter((m) => m.category === 'audio').length,
     }),
     [models]
@@ -154,6 +166,8 @@ export const ModelsPage: React.FC = () => {
               { id: 'text', label: '生文', count: counts.text },
               { id: 'image', label: '生图', count: counts.image },
               { id: 'video', label: '生视频', count: counts.video },
+              { id: '3d', label: '3D', count: counts['3d'] },
+              { id: '3dgs', label: '3DGS', count: counts['3dgs'] },
               { id: 'audio', label: '语音', count: counts.audio },
             ] as const
           ).map((t) => {
@@ -298,21 +312,29 @@ export const ModelsPage: React.FC = () => {
                           : 'var(--text-tertiary)',
                       }}
                     />
-                    {m.loaded ? '驻留中' : m.installed ? '就绪' : '待接入'}
+                    {m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui'
+                      ? '云端就绪'
+                      : m.loaded
+                        ? '驻留中'
+                        : m.installed
+                          ? '就绪'
+                          : '待接入'}
                   </span>
 
                   <span
                     className="font-mono-num rounded-full px-2 py-0.5"
                     style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
                   >
-                    {m.vramBaseGb}G 显存
+                    {m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui'
+                      ? m.costHint || '按量 API'
+                      : `${m.vramBaseGb}G 显存`}
                   </span>
 
                   <span
                     className="font-mono-num rounded-full px-2 py-0.5"
                     style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
                   >
-                    {m.ramBaseGb}G 内存
+                    {m.ramBaseGb === 0 ? '0G 占用' : `${m.ramBaseGb}G 内存`}
                   </span>
                 </div>
 
@@ -321,7 +343,17 @@ export const ModelsPage: React.FC = () => {
                   className="mt-4 pt-3.5 flex w-full items-center justify-center gap-2"
                   style={{ borderTop: '1px solid var(--border-subtle)' }}
                 >
-                  {m.loaded ? (
+                  {m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui' ? (
+                    <span
+                      className="flex-1 rounded-[9px] py-1.5 text-[11.5px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--bg-surface-2)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      免加载 · 零显存
+                    </span>
+                  ) : m.loaded ? (
                     <button
                       type="button"
                       onClick={() => handleUnload(m)}

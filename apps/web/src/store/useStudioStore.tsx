@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { IAiServerClient, StudioStateSnapshot } from '../services/client';
+import { LiveServerClient } from '../services/liveServer';
 import { MockServerClient } from '../services/mockServer';
 
 export type NavPage = 'dashboard' | 'workbench' | 'models' | 'tasks' | 'guard' | 'settings';
@@ -21,18 +22,29 @@ interface StudioContextValue {
   toasts: ToastItem[];
   pushToast: (t: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: string) => void;
-  // Cross-page handoff (e.g., click "Use in Workbench" from Model Hub)
   selectedWorkbenchModelId: string;
   setSelectedWorkbenchModelId: (id: string) => void;
+  activeClientMode: 'simulation' | 'live';
+  switchClientMode: (mode: 'simulation' | 'live', endpoint?: string) => void;
 }
 
 const StudioContext = createContext<StudioContextValue | null>(null);
 
 export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const client = useMemo(() => new MockServerClient(), []);
+  const [activeClientMode, setActiveClientMode] = useState<'simulation' | 'live'>('simulation');
+  const [liveEndpoint, setLiveEndpoint] = useState<string>('http://127.0.0.1:8420');
+
+  const client = useMemo<IAiServerClient>(() => {
+    if (activeClientMode === 'live') {
+      return new LiveServerClient(liveEndpoint);
+    }
+    return new MockServerClient();
+  }, [activeClientMode, liveEndpoint]);
+
   const [state, setState] = useState<StudioStateSnapshot>(() => client.getSnapshot());
   const [page, setPage] = useState<NavPage>('dashboard');
-  const [selectedWorkbenchModelId, setSelectedWorkbenchModelId] = useState<string>('qwen3-14b-q4');
+  const [selectedWorkbenchModelId, setSelectedWorkbenchModelId] =
+    useState<string>('deepseek-chat-cloud');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -51,6 +63,7 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [theme]);
 
   useEffect(() => {
+    setState(client.getSnapshot());
     client.start();
     const unsub = client.subscribe((next) => setState(next));
     return () => {
@@ -73,6 +86,11 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
+  const switchClientMode = (mode: 'simulation' | 'live', endpoint?: string) => {
+    if (endpoint) setLiveEndpoint(endpoint);
+    setActiveClientMode(mode);
+  };
+
   const value: StudioContextValue = {
     client,
     state,
@@ -85,6 +103,8 @@ export const StudioProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     dismissToast,
     selectedWorkbenchModelId,
     setSelectedWorkbenchModelId,
+    activeClientMode,
+    switchClientMode,
   };
 
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;

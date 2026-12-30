@@ -1,11 +1,14 @@
 import type {
+  AssetRecord,
   ChatMessage,
+  DemoTokenRecord,
   GuardCheckRequest,
   GuardCheckResult,
   GuardPolicy,
   HardwareSnapshot,
   ModelCategory,
   ModelProfile,
+  RoutingState,
   ServerConnectionConfig,
   SimScenarioId,
   TaskRecord,
@@ -17,8 +20,10 @@ export interface StudioStateSnapshot {
   history: TelemetryPoint[];
   models: ModelProfile[];
   tasks: TaskRecord[];
+  assets: AssetRecord[];
   chatMessages: ChatMessage[];
   policy: GuardPolicy;
+  routing: RoutingState;
   connection: ServerConnectionConfig;
 }
 
@@ -28,18 +33,22 @@ export interface SubmitTaskInput {
   category: ModelCategory;
   modelId: string;
   prompt: string;
+  voiceInput?: boolean;
   params?: {
     contextLength?: number;
     resolution?: string;
     durationSec?: number;
     steps?: number;
+    octreeRes?: number;
+    splatFrames?: number;
+    videoFileName?: string;
   };
 }
 
 /**
- * Unified Interface between the Web Cloud Platform and the Backend Host.
- * - Phase 1 uses MockServerClient (high-fidelity local hardware & guard simulator).
- * - Phase 2 seamlessly swaps in LiveServerClient (REST + WebSocket to Windows Host / Cloud Relay).
+ * Unified Interface between the Web/PWA Frontend and the Backend Host.
+ * - Simulation mode uses MockServerClient (high-fidelity local hardware, 3D/3DGS, & guard simulator).
+ * - Live mode swaps in LiveServerClient (FastAPI BFF REST + WS /ws/live + Dify SSE).
  */
 export interface IAiServerClient {
   start(): void;
@@ -51,22 +60,31 @@ export interface IAiServerClient {
   checkGuard(req: GuardCheckRequest): GuardCheckResult;
   updatePolicy(patch: Partial<GuardPolicy>): void;
 
+  // Hybrid Compute Routing
+  updateRouting(patch: Partial<RoutingState>): void;
+
   // Model Slot Management
   loadModel(modelId: string): { ok: boolean; reason?: string };
   unloadModel(modelId: string): void;
   unloadAllIdleModels(): number;
 
-  // Tasks & Workbench
+  // Tasks, Multimodal Workbench & Voice
   submitTask(input: SubmitTaskInput): { ok: boolean; task?: TaskRecord; guard: GuardCheckResult };
   cancelTask(taskId: string): void;
   emergencyStop(): void;
   clearChat(): void;
+  transcribeVoiceBlob(blob?: Blob, fallbackText?: string): Promise<string>;
 
-  // Connection & API Keys
+  // Assets & UE5 Export
+  exportAssetForUe5(assetId: string): { filename: string; content: string } | null;
+
+  // Connection, API Keys & Portfolio Demo Tokens
   updateConnection(patch: Partial<ServerConnectionConfig>): void;
   createApiKey(name: string, scope: 'full' | 'inference-only'): void;
   revokeApiKey(id: string): void;
+  createDemoToken(label: string, maxQuota: number): DemoTokenRecord;
+  revokeDemoToken(id: string): void;
 
-  // Phase 1 Simulation Lab helpers
+  // Simulation Lab helpers
   triggerScenario(scenario: SimScenarioId): void;
 }

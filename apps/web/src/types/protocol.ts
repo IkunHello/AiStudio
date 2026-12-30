@@ -1,7 +1,6 @@
 /**
- * Kun AI Studio — Shared Frontend <-> Windows Host Protocol Contracts
- * Designed so Phase 1 (MockServerClient) and Phase 2 (LiveServerClient)
- * share the exact same strict TypeScript interfaces.
+ * Kun AI Studio v3 — Shared Frontend <-> FastAPI BFF Protocol Contracts
+ * Shared across MockServerClient (Simulation) and LiveServerClient (Windows Host BFF).
  */
 
 export type SensorStatus = 'ok' | 'unavailable' | 'unsupported';
@@ -102,8 +101,17 @@ export interface TelemetryPoint {
   gpuUtil: number;
 }
 
-export type ModelCategory = 'text' | 'image' | 'video' | 'audio';
-export type EngineType = 'ollama' | 'llama.cpp' | 'comfyui' | 'utility';
+export type ModelCategory = 'text' | 'image' | 'video' | '3d' | '3dgs' | 'audio';
+export type EngineType =
+  | 'ollama'
+  | 'llama.cpp'
+  | 'comfyui'
+  | 'gsplat'
+  | 'dify'
+  | 'cloud-api'
+  | 'utility';
+export type ComputeSource = 'local-4070ti' | 'cloud-api' | 'cloud-comfyui';
+export type ComputeRouteMode = 'auto-hybrid' | 'cloud-first' | 'local-only';
 
 export interface ModelProfile {
   id: string;
@@ -111,6 +119,8 @@ export interface ModelProfile {
   family: string;
   category: ModelCategory;
   engine: EngineType;
+  computeSource?: ComputeSource;
+  costHint?: string;
   quantization: string;
   fitRating: 'optimal' | 'tight' | 'offload-64g';
   fitLabel: string;
@@ -143,6 +153,8 @@ export interface GuardPolicy {
   gameMode: boolean;
   allowExclusiveConcurrency: boolean;
   simulateDdr4NoSensor: boolean;
+  autoEvictIdleOllama: boolean;
+  allowCloudFallback: boolean;
 }
 
 export type BlockCode =
@@ -164,7 +176,13 @@ export interface GuardBlocker {
 export interface GuardSuggestion {
   id: string;
   label: string;
-  action: 'unload-model' | 'switch-queue' | 'disable-game-mode' | 'lower-params' | 'select-lighter-model';
+  action:
+    | 'unload-model'
+    | 'switch-queue'
+    | 'disable-game-mode'
+    | 'lower-params'
+    | 'select-lighter-model'
+    | 'fallback-cloud';
   targetModelId?: string;
   freedVramGb?: number;
 }
@@ -178,6 +196,9 @@ export interface GuardCheckRequest {
     resolution?: string;
     durationSec?: number;
     steps?: number;
+    octreeRes?: number;
+    splatFrames?: number;
+    videoFileName?: string;
   };
 }
 
@@ -207,12 +228,45 @@ export type TaskStatus =
   | 'cancelled'
   | 'failed';
 
+export type ProceduralAssetPreset =
+  | 'architectural-sculpture'
+  | 'audio-console'
+  | 'studio-lamp'
+  | 'courtyard-splat'
+  | 'desk-setup-splat';
+
+export interface AssetRecord {
+  id: string;
+  taskId?: string;
+  kind: 'image' | 'video' | 'glb' | '3dgs';
+  title: string;
+  prompt?: string;
+  modelName: string;
+  computeSource: ComputeSource;
+  thumbnailUrl?: string;
+  previewUrl?: string;
+  rawExportUrl?: string;
+  proceduralPreset?: ProceduralAssetPreset;
+  ue5ExportReady: boolean;
+  metrics: {
+    fileSizeMb: number;
+    durationSec?: number;
+    polyCount?: number;
+    splatCount?: number;
+    peakVramGb?: number;
+    costCny?: number;
+    resolution?: string;
+  };
+  createdAt: number;
+}
+
 export interface TaskArtifact {
   id: string;
-  kind: 'text' | 'image' | 'video';
+  kind: 'text' | 'image' | 'video' | 'glb' | '3dgs';
   title: string;
   previewText?: string;
   previewDataUrl?: string;
+  assetId?: string;
   meta: Record<string, string | number>;
   createdAt: number;
 }
@@ -223,6 +277,7 @@ export interface TaskRecord {
   category: ModelCategory;
   modelId: string;
   modelName: string;
+  computeSource?: ComputeSource;
   prompt: string;
   status: TaskStatus;
   progressPct: number;
@@ -240,24 +295,60 @@ export interface TaskRecord {
   artifact?: TaskArtifact;
 }
 
+export interface WorkflowStep {
+  id: string;
+  label: string;
+  engine: string;
+  status: 'running' | 'done' | 'error';
+  durationMs?: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   modelName?: string;
+  routeSource?: ComputeSource;
+  voiceInput?: boolean;
+  workflowSteps?: WorkflowStep[];
+  linkedAssetId?: string;
   createdAt: number;
   streaming?: boolean;
   metrics?: {
     ttftMs: number;
     tokensPerSec: number;
     vramUsedGb: number;
+    costCny?: number;
   };
+}
+
+export interface RoutingState {
+  mode: ComputeRouteMode;
+  heavyMediaCloudFallback: boolean;
+  todayCloudCostCny: number;
+  monthlyBudgetCny: number;
+  difyConnected: boolean;
+  litellmConnected: boolean;
+  comfyuiQueueLen: number;
+}
+
+export interface DemoTokenRecord {
+  id: string;
+  label: string;
+  url: string;
+  expiresAt: string;
+  remainingQuota: number;
+  maxQuota: number;
 }
 
 export interface ServerConnectionConfig {
   mode: 'simulation' | 'lan' | 'cloud-relay';
   lanEndpoint: string;
   cloudRelayUrl: string;
+  tailscaleUrl: string;
+  cloudflareTunnelUrl: string;
+  difyEndpoint: string;
+  litellmEndpoint: string;
   hostToken: string;
   apiKeys: {
     id: string;
@@ -267,6 +358,7 @@ export interface ServerConnectionConfig {
     lastUsed: string;
     scope: 'full' | 'inference-only';
   }[];
+  demoTokens: DemoTokenRecord[];
 }
 
 export type SimScenarioId =

@@ -115,6 +115,93 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Hybrid Compute Routing & OSS Stack Control Strip */}
+      <div className="surface-card flex flex-col gap-4 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="pill-tray inline-flex items-center gap-0.5">
+            {(
+              [
+                { id: 'auto-hybrid', label: '智能混合' },
+                { id: 'cloud-first', label: '云端优先' },
+                { id: 'local-only', label: '纯本地隐私' },
+              ] as const
+            ).map((opt) => {
+              const active = state.routing.mode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    client.updateRouting({ mode: opt.id });
+                    pushToast({ tone: 'info', title: `算力路由已切换：${opt.label}` });
+                  }}
+                  className="rounded-[9px] px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                    color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    boxShadow: active ? 'var(--shadow-card)' : 'none',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-3 text-[12px]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: state.routing.difyConnected
+                    ? 'var(--status-safe-dot)'
+                    : 'var(--status-danger-dot)',
+                }}
+              />
+              Dify 编排
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2 w-2 rounded-full"
+                style={{
+                  backgroundColor: state.routing.litellmConnected
+                    ? 'var(--status-safe-dot)'
+                    : 'var(--status-danger-dot)',
+                }}
+              />
+              LiteLLM 网关
+            </span>
+            <span className="font-mono-num">
+              ComfyUI 队列 {state.routing.comfyuiQueueLen}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 text-[12px]">
+          <span
+            className="surface-panel px-3 py-1.5 font-mono-num"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            今日云端费用{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>
+              ¥{state.routing.todayCloudCostCny.toFixed(2)}
+            </strong>{' '}
+            / ¥{state.routing.monthlyBudgetCny}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage('tasks')}
+            className="btn-tactile inline-flex items-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[12px] font-medium cursor-pointer"
+          >
+            <span>资产库 ({state.assets.length})</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
       {/* Subtle Risk Alert Banner when Thermal Trip or Game Mode Active */}
       {(hardware.guardState.thermalTripped || policy.gameMode) && (
         <div

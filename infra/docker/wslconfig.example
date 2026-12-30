@@ -1,0 +1,10 @@
+# Copy to C:\Users\<YourUser>\.wslconfig on Windows 11
+# Prevents Docker Desktop / WSL2 from consuming half of your 64GB RAM
+# so ComfyUI CPU Offload (Wan 2.2 14B / FLUX / Qwen3-30B-A3B MoE) keeps ample headroom.
+
+[wsl2]
+memory=12GB
+processors=6
+swap=4GB
+autoMemoryReclaim=gradual
+localhostForwarding=true

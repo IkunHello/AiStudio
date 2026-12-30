@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Clock, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Cloud, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import React from 'react';
 import type { GuardCheckResult, GuardSuggestion } from '../../types/protocol';
 
@@ -98,6 +98,8 @@ export const GuardVerdictCard: React.FC<GuardVerdictCardProps> = ({ guard, onApp
                 >
                   {s.action === 'unload-model' ? (
                     <Trash2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  ) : s.action === 'fallback-cloud' ? (
+                    <Cloud className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   ) : (
                     <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   )}

@@ -125,6 +125,36 @@ export const GuardPage: React.FC = () => {
 
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <div>
+                <div className="text-[13px] font-semibold">跨引擎自动强卸空闲 Ollama 显存</div>
+                <div className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                  ComfyUI / Hunyuan3D / Brush 3DGS 启动前自动下发 keep_alive=0 避免 12G 显存撞车
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={policy.autoEvictIdleOllama}
+                onChange={(e) => client.updatePolicy({ autoEvictIdleOllama: e.target.checked })}
+                className="h-4 w-4 accent-[var(--text-primary)]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div>
+                <div className="text-[13px] font-semibold">本地受阻时自动推荐云端兜底</div>
+                <div className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                  显存溢出、高温或游戏中时，在门禁卡提供一键切 DeepSeek / RunningHub 选项
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={policy.allowCloudFallback}
+                onChange={(e) => client.updatePolicy({ allowCloudFallback: e.target.checked })}
+                className="h-4 w-4 accent-[var(--text-primary)]"
+              />
+            </label>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div>
                 <div className="text-[13px] font-semibold">预览无 SPD 传感器降级态（模拟 DDR4）</div>
                 <div className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
                   主板不支持读取内存温度时，透明标注「无传感器」而不误报

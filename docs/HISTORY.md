@@ -36,3 +36,20 @@
 ### 2026-12-22（阶段五）｜UI 视觉质感 v2 全面重构（Tactile Monochrome Editorial）
 - **升级方向**：对标高定单色触感极简风格，从传统深色侧边栏后台全面升级为**浅灰白画布（`#F4F5F6`）+ 纯白浮雕圆角卡片 + 3D 黑曜石微光泽圆标/方标 + 顶部居中胶囊导航**。
 - **核心改版**：概览页采用「左侧黑白三段圆角堆叠柱状图 + 右侧 2×2 黑曜石圆标 KPI 卡」的 1+4 构图；模型库采用 4 列居中黑曜石首字母方标卡片并支持网格/列表切换；任务记录与 NVML 显存雷达采用极细发丝线表格与内凹分段计数胶囊；同时保留深色黑曜石模式一键切换与完整防爆门禁能力。
+
+### 2026-12-29（阶段六）｜ADR-04：融合 GitHub 成熟开源底座（v3 架构评审、3D/3DGS 资产库与 Windows FastAPI BFF 落地）
+- **背景与评审结论**：
+  - 引入「开源底座拼装」思路（Dify 编排 + LiteLLM 统一网关 + Ollama + ComfyUI + Brush/gsplat + SenseVoice/Edge-TTS），把自研精力聚焦在最具作品集展示价值的统一前端与极薄 BFF 胶水层。
+  - 评审识别并修补了 **7 个工程暗坑**：
+    1. **前端零推倒**：保留现有 Vite 6 + React 19 + Tailwind v4 与 Tactile Monochrome Editorial 视觉体系，不重写 Next.js，通过标准 `manifest.webmanifest` + `sw.js` + 移动端底栏实现 PWA；
+    2. **GPU 统一收口**：禁止 Dify 直连本地 ComfyUI/gsplat，所有触碰 4070 Ti 显存的回调必须经 FastAPI BFF `/api/v1/internal/dispatch/*`，由 BFF 统一执行 Resource Guard、自动强卸空闲 Ollama (`keep_alive=0`) 与全局 `GpuMutexManager` 互斥锁；
+    3. **防超时断连**：Dify 媒体/3D/3DGS 任务改为异步票据模式（立即返回 `task_id`，进度走 `/ws/live`），对话 SSE 每 15s 注入心跳防 Cloudflare Tunnel 524；
+    4. **混合部署防内存挤压**：GPU 引擎与传感器采集原生跑在 Windows 宿主机，Dify/LiteLLM 跑在 WSL2 Docker 并提供 `.wslconfig.example`（限制 12GB 内存保护 64GB Offload 空间）；
+    5. **3DGS 完整管线与双格式**：封装 `ffmpeg → COLMAP/glomap → Brush/gsplat` 流水线，产出 Web 预览 `.splat/.ksplat` 与 UE5 导出 `.ply` + `ue5_manifest.json` ZIP 包，支持 HTTP `Range` 分片流式拉取；
+    6. **公网演示防刷安全**：Dify/LiteLLM 仅监听 `127.0.0.1`，BFF 提供 Owner 与带过期时间/配额的只读 `Portfolio Demo Token` 双鉴权；
+    7. **手机录音 HTTPS 兼容**：提供 Tailscale Serve HTTPS 与 Cloudflare Tunnel 一键拉起支持，录音自动适配 `webm/opus` 与 iOS `mp4`。
+- **工程交付与验收**：
+  - 完成 `apps/web` v3 升级（5 模态工作台、Three.js `GlbViewer`、WebGL `GaussianSplatViewer`、CPU 语音录入、`LiveServerClient` 热切换、Demo Token 签发），通过 `oxlint`（0 errors）、`tsc -b && vite build` 及 `1440×900` 浏览器全页面无报错实测；
+  - 完成 `apps/server` Windows 原生 FastAPI BFF（SQLite WAL 双库、NVML/psutil 采集、权威门禁、5 大开源适配器），通过 `pytest` 4/4 全量验收；
+  - 完成 `infra/docker/`、`infra/comfyui-workflows/` 以及 Windows 一键启停脚本（[start-studio.bat](../start-studio.bat)、[start-studio.ps1](../infra/scripts/start-studio.ps1)、[stop-studio.ps1](../infra/scripts/stop-studio.ps1)）。
+- **主方案文档**：见 [PLAN_V3_WORKBENCH_OSS.md](PLAN_V3_WORKBENCH_OSS.md)。

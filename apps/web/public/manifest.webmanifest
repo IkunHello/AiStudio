@@ -1,0 +1,17 @@
+{
+  "name": "Kun AI Studio · 个人 AI Agent 工作台",
+  "short_name": "Kun Studio",
+  "description": "RTX 4070 Ti 12GB + 云端混合路由个人多模态 AI 工作台、3D/3DGS 资产库与防爆门禁控制台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f5f6",
+  "theme_color": "#111317",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

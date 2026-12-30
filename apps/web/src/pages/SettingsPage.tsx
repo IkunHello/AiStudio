@@ -14,10 +14,11 @@ import { BACKEND_API_CONTRACTS } from '../services/liveServer';
 import { useStudio } from '../store/useStudioStore';
 
 export const SettingsPage: React.FC = () => {
-  const { state, client, pushToast } = useStudio();
+  const { state, client, pushToast, activeClientMode, switchClientMode } = useStudio();
   const { connection } = state;
 
   const [newKeyName, setNewKeyName] = useState('');
+  const [newDemoLabel, setNewDemoLabel] = useState('作品集面试官演示链接');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const handleCopy = (id: string, text: string) => {
@@ -36,7 +37,7 @@ client = OpenAI(
 
 # 所有推理自动通过主机 RTX 4070 Ti 显存与温度防爆门禁
 resp = client.chat.completions.create(
-    model="qwen3-14b-q4",
+    model="cloud-default",  # 或 local-qwen3-14b
     messages=[{"role": "user", "content": "帮我检查这段代码的性能瓶颈"}],
     stream=True
 )`;
@@ -44,44 +45,58 @@ resp = client.chat.completions.create(
   return (
     <div className="mx-auto max-w-[1220px] px-5 py-9 sm:px-8 sm:py-12 space-y-8">
       <div>
-        <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.03em]">主机连接与接口中心</h1>
+        <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.03em]">
+          主机连接、网关与演示中心
+        </h1>
         <p className="mt-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-          配置 Web 端云台与 Windows 主机的接入模式、API 密钥以及 Phase 2 后端契约
+          管理 FastAPI BFF 接入（Tailscale HTTPS / Cloudflare Tunnel）、Dify/LiteLLM 底座及面试官只读演示 Token
         </p>
       </div>
 
       {/* Host Connection Modes */}
       <div className="surface-card p-6 space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="icon-orb flex h-9 w-9 items-center justify-center">
-            <Cloud className="h-4 w-4" />
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="icon-orb flex h-9 w-9 items-center justify-center">
+              <Cloud className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-[15.5px] font-semibold">算力主机接入模式</h2>
+              <p className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
+                一键在「仿真演示」与「真机 FastAPI BFF」之间无缝热切换
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-[15.5px] font-semibold">算力主机接入模式</h2>
-            <p className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-              支持本地仿真、家庭局域网直连及云端反向加密中继
-            </p>
-          </div>
+          <span
+            className="rounded-full px-3 py-1 text-[11.5px] font-mono-num font-medium"
+            style={{
+              backgroundColor:
+                activeClientMode === 'live' ? 'var(--status-safe-soft)' : 'var(--bg-surface-2)',
+              color: activeClientMode === 'live' ? 'var(--status-safe)' : 'var(--text-secondary)',
+            }}
+          >
+            {activeClientMode === 'live' ? 'LiveServerClient 已激活' : 'MockServerClient 仿真中'}
+          </span>
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {[
             {
               id: 'simulation' as const,
-              title: 'Phase 1 · 仿真演示模式',
-              desc: '内置 4070 Ti + 64G 仿真引擎，零后端即可体验完整监控与防爆门禁。',
+              title: '仿真演示模式（内置）',
+              desc: '内置 4070 Ti + 64G 仿真与 3D/3DGS 资产库，零后端即可验收全流程。',
               icon: Terminal,
             },
             {
               id: 'lan' as const,
-              title: 'Phase 2 · 局域网 / VPN 直连',
-              desc: '直连家里 Windows 主机 FastAPI 服务，低延迟访问。',
+              title: 'Tailscale HTTPS / 局域网直连',
+              desc: '直连家里 Windows 原生 FastAPI BFF，支持手机 PWA 录音与全权限控制。',
               icon: Wifi,
             },
             {
               id: 'cloud-relay' as const,
-              title: 'Phase 2 · 云端反向中继',
-              desc: 'Web 部署云服务器，Windows 主机主动加密建连（无需公网 IP）。',
+              title: 'Cloudflare Tunnel 外网演示',
+              desc: '通过 CF Tunnel 暴露受限 BFF，支持面试官安全体验与配额控制。',
               icon: Server,
             },
           ].map((opt) => {
@@ -93,13 +108,20 @@ resp = client.chat.completions.create(
                 type="button"
                 onClick={() => {
                   client.updateConnection({ mode: opt.id });
+                  if (opt.id === 'simulation') {
+                    switchClientMode('simulation');
+                  } else {
+                    const target =
+                      opt.id === 'lan' ? connection.lanEndpoint : connection.cloudflareTunnelUrl;
+                    switchClientMode('live', target);
+                  }
                   pushToast({
                     tone: 'info',
-                    title: `已切换视图：${opt.title}`,
+                    title: `已切换接入：${opt.title}`,
                     detail:
                       opt.id === 'simulation'
                         ? '继续使用内置 1s 实时硬件仿真数据。'
-                        : 'Phase 2 Windows 后端上线后即可按此端点接管。',
+                        : '已切换至 LiveServerClient 尝试连接 FastAPI BFF (/ws/live)。',
                   });
                 }}
                 className="rounded-2xl p-4 text-left transition-all cursor-pointer"
@@ -127,7 +149,7 @@ resp = client.chat.completions.create(
         <div className="grid grid-cols-1 gap-4 pt-1 md:grid-cols-2">
           <div>
             <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-              局域网主机服务地址（LAN Endpoint）
+              FastAPI BFF / Tailscale HTTPS 地址
             </label>
             <input
               type="text"
@@ -142,12 +164,12 @@ resp = client.chat.completions.create(
           </div>
           <div>
             <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-              云端中继加密隧道（Cloud Relay WSS）
+              Cloudflare Tunnel 公网演示域名（HTTPS）
             </label>
             <input
               type="text"
-              value={connection.cloudRelayUrl}
-              onChange={(e) => client.updateConnection({ cloudRelayUrl: e.target.value })}
+              value={connection.cloudflareTunnelUrl}
+              onChange={(e) => client.updateConnection({ cloudflareTunnelUrl: e.target.value })}
               className="mt-1.5 w-full rounded-xl px-3.5 py-2 font-mono-num text-[12.5px] outline-none"
               style={{
                 backgroundColor: 'var(--bg-surface-2)',
@@ -155,6 +177,111 @@ resp = client.chat.completions.create(
               }}
             />
           </div>
+          <div>
+            <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              Dify Workflow 内部地址（仅 127.0.0.1）
+            </label>
+            <input
+              type="text"
+              value={connection.difyEndpoint}
+              onChange={(e) => client.updateConnection({ difyEndpoint: e.target.value })}
+              className="mt-1.5 w-full rounded-xl px-3.5 py-2 font-mono-num text-[12.5px] outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-2)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            />
+          </div>
+          <div>
+            <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              LiteLLM Proxy 网关地址（仅 127.0.0.1）
+            </label>
+            <input
+              type="text"
+              value={connection.litellmEndpoint}
+              onChange={(e) => client.updateConnection({ litellmEndpoint: e.target.value })}
+              className="mt-1.5 w-full rounded-xl px-3.5 py-2 font-mono-num text-[12.5px] outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-2)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Portfolio Demo Token Generator (Public Interview Safety) */}
+      <div className="surface-card p-6 space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[15.5px] font-semibold">面试官只读演示链接（Portfolio Demo Token）</h2>
+            <p className="text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
+              通过 Cloudflare Tunnel 演示时，仅允许访客查看实时大屏、交互预览 3D/3DGS 资产与限额对话，禁止刷爆账单或占满显卡
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={newDemoLabel}
+              onChange={(e) => setNewDemoLabel(e.target.value)}
+              className="rounded-[10px] px-3 py-1.5 text-[12px] outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-2)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const rec = client.createDemoToken(newDemoLabel, 20);
+                handleCopy(rec.id, rec.url);
+                pushToast({
+                  tone: 'success',
+                  title: '已签发并复制面试演示链接',
+                  detail: `有效期至 ${rec.expiresAt}，限额 ${rec.maxQuota} 次对话。`,
+                });
+              }}
+              className="btn-primary inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-[12px] font-medium cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              生成演示链接
+            </button>
+          </div>
+        </div>
+
+        <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          {connection.demoTokens.map((d) => (
+            <div
+              key={d.id}
+              className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold">{d.label}</div>
+                <div className="font-mono-num truncate text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                  {d.url} · 剩余 {d.remainingQuota}/{d.maxQuota} 次 · 截止 {d.expiresAt}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleCopy(d.id, d.url)}
+                  className="btn-tactile inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11.5px] cursor-pointer"
+                >
+                  {copiedId === d.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  复制
+                </button>
+                <button
+                  type="button"
+                  onClick={() => client.revokeDemoToken(d.id)}
+                  className="btn-ghost rounded-lg p-1.5 cursor-pointer"
+                  title="吊销演示链接"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
