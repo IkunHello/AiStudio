@@ -8,6 +8,46 @@ import { TasksPage } from './pages/TasksPage';
 import { WorkbenchPage } from './pages/WorkbenchPage';
 import { StudioProvider, useStudio } from './store/useStudioStore';
 
+class StudioErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          className="flex min-h-screen items-center justify-center p-6"
+          style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+        >
+          <div className="surface-card max-w-md p-6 space-y-3 text-center">
+            <h1 className="text-[17px] font-semibold">页面渲染异常</h1>
+            <p className="font-mono-num text-[12px] break-all" style={{ color: 'var(--text-secondary)' }}>
+              {this.state.error.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                window.localStorage.removeItem('kun-ai-conn-v3');
+                window.location.reload();
+              }}
+              className="btn-primary rounded-[10px] px-4 py-2 text-[12.5px] font-medium cursor-pointer"
+            >
+              重置连接并刷新
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const PageRouter: React.FC = () => {
   const { page } = useStudio();
 
@@ -29,11 +69,13 @@ const PageRouter: React.FC = () => {
 
 export function App() {
   return (
-    <StudioProvider>
-      <AppShell>
-        <PageRouter />
-      </AppShell>
-    </StudioProvider>
+    <StudioErrorBoundary>
+      <StudioProvider>
+        <AppShell>
+          <PageRouter />
+        </AppShell>
+      </StudioProvider>
+    </StudioErrorBoundary>
   );
 }
 

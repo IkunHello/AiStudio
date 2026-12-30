@@ -195,6 +195,7 @@ export class LiveServerClient implements IAiServerClient {
     const initial = bootstrap.getSnapshot();
     this.state = {
       ...initial,
+      history: [],
       chatMessages: [],
       hardware: {
         ...initial.hardware,
@@ -250,11 +251,12 @@ export class LiveServerClient implements IAiServerClient {
 
   private async fetchInitial(): Promise<void> {
     try {
-      const [modelsRes, assetsRes, tasksRes, chatRes] = await Promise.all([
+      const [modelsRes, assetsRes, tasksRes, chatRes, histRes] = await Promise.all([
         fetch(`${this.baseUrl}/api/v1/models`, { headers: this.headers(false) }),
         fetch(`${this.baseUrl}/api/v1/assets`, { headers: this.headers(false) }),
         fetch(`${this.baseUrl}/api/v1/tasks`, { headers: this.headers(false) }),
         fetch(`${this.baseUrl}/api/v1/chat/history`, { headers: this.headers(false) }),
+        fetch(`${this.baseUrl}/api/v1/telemetry/history`, { headers: this.headers(false) }),
       ]);
       if (modelsRes.ok) {
         const models = await modelsRes.json();
@@ -278,6 +280,12 @@ export class LiveServerClient implements IAiServerClient {
         const history = await chatRes.json();
         if (Array.isArray(history)) {
           this.state = { ...this.state, chatMessages: history };
+        }
+      }
+      if (histRes.ok) {
+        const samples = await histRes.json();
+        if (Array.isArray(samples) && samples.length > 0) {
+          this.state = { ...this.state, history: samples };
         }
       }
       this.emit();

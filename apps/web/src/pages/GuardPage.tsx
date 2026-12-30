@@ -16,8 +16,15 @@ export const GuardPage: React.FC = () => {
   const { state, client, pushToast, setPage } = useStudio();
   const { policy, hardware } = state;
 
-  const vramSafeLimit = Number((hardware.gpu.vramTotalGb - policy.vramSafetyMarginGb).toFixed(1));
-  const ramSafeLimit = Number((hardware.memory.totalGb - policy.ramSafetyMarginGb).toFixed(1));
+  const vramSafeLimit = Number(
+    Math.max(1, hardware.gpu.vramTotalGb - policy.vramSafetyMarginGb).toFixed(1)
+  );
+  const ramTotalRound = Math.round(hardware.memory.totalGb);
+  const ramSliderMax = Math.min(16, Math.max(4, Math.floor(hardware.memory.totalGb - 8)));
+  const effectiveRamMargin = Math.min(policy.ramSafetyMarginGb, ramSliderMax);
+  const ramSafeLimit = Number(
+    Math.max(8, hardware.memory.totalGb - effectiveRamMargin).toFixed(1)
+  );
 
   const runStress = (id: SimScenarioId, label: string) => {
     client.triggerScenario(id);
@@ -34,7 +41,7 @@ export const GuardPage: React.FC = () => {
         <div>
           <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.03em]">防爆门禁策略</h1>
           <p className="mt-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-            配置显存安全垫、64G 内存边界、温度滞回熔断线与并发拦截策略
+            配置 {hardware.gpu.vramTotalGb}G 显存安全垫、{ramTotalRound}G 内存边界、温度滞回熔断线与并发拦截策略
           </p>
         </div>
         <button
@@ -186,9 +193,11 @@ export const GuardPage: React.FC = () => {
 
           <div className="space-y-4">
             <div>
-              <div className="flex justify-between text-[12.5px]">
-                <span className="font-medium">显存防 OOM 安全垫（12GB）</span>
-                <span className="font-mono-num font-semibold">
+              <div className="flex justify-between gap-2 text-[12.5px]">
+                <span className="font-medium">
+                  显存防 OOM 安全垫（{hardware.gpu.vramTotalGb}GB）
+                </span>
+                <span className="font-mono-num shrink-0 font-semibold">
                   预留 {policy.vramSafetyMarginGb.toFixed(1)}G → 上限 {vramSafeLimit}G
                 </span>
               </div>
@@ -204,18 +213,18 @@ export const GuardPage: React.FC = () => {
             </div>
 
             <div>
-              <div className="flex justify-between text-[12.5px]">
-                <span className="font-medium">64G 内存预留余量</span>
-                <span className="font-mono-num font-semibold">
-                  预留 {policy.ramSafetyMarginGb.toFixed(0)}G → 上限 {ramSafeLimit}G
+              <div className="flex justify-between gap-2 text-[12.5px]">
+                <span className="font-medium">{ramTotalRound}G 内存预留余量</span>
+                <span className="font-mono-num shrink-0 font-semibold">
+                  预留 {effectiveRamMargin.toFixed(0)}G → 上限 {ramSafeLimit}G
                 </span>
               </div>
               <input
                 type="range"
-                min={4}
-                max={16}
+                min={2}
+                max={ramSliderMax}
                 step={1}
-                value={policy.ramSafetyMarginGb}
+                value={effectiveRamMargin}
                 onChange={(e) => client.updatePolicy({ ramSafetyMarginGb: Number(e.target.value) })}
                 className="mt-1.5 w-full accent-[var(--text-primary)]"
               />
@@ -309,7 +318,8 @@ export const GuardPage: React.FC = () => {
             style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
           >
             <MemoryStick className="h-3.5 w-3.5" style={{ color: 'var(--text-tertiary)' }} />
-            当前显存 {hardware.gpu.vramUsedGb.toFixed(1)}G · GPU {hardware.gpu.tempC.value?.toFixed(0)}°C
+            当前显存 {hardware.gpu.vramUsedGb.toFixed(1)}G · GPU{' '}
+            {hardware.gpu.tempC.value !== null ? `${hardware.gpu.tempC.value.toFixed(0)}°C` : '--'}
           </span>
         </div>
 

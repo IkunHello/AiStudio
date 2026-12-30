@@ -268,3 +268,8 @@ def test_p0_security_and_missing_routes_and_chat_persistence():
         assert hist[0]["content"] == "Persist check"
         client.delete("/api/v1/chat/history")
 
+        # 5. Telemetry history endpoint returns real sampled points
+        r_hist = client.get("/api/v1/telemetry/history?limit=30")
+        assert r_hist.status_code == 200
+        assert isinstance(r_hist.json(), list)
+

@@ -162,7 +162,7 @@ export const TasksPage: React.FC = () => {
 
       {/* Primary Segmented Pill Tray + Search */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="pill-tray inline-flex flex-wrap items-center gap-1 self-start">
+        <div className="pill-tray no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto self-start">
           {(
             [
               { id: 'assets', label: '多模态资产库', count: assets.length },
@@ -177,7 +177,7 @@ export const TasksPage: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className="inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer"
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer"
                 style={{
                   backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -286,12 +286,46 @@ export const TasksPage: React.FC = () => {
                       className="relative h-48 w-full overflow-hidden cursor-pointer"
                       onClick={() => setInspectingAsset(asset)}
                     >
-                      {asset.thumbnailUrl && (
+                      {asset.thumbnailUrl ? (
                         <img
                           src={asset.thumbnailUrl}
                           alt={asset.title}
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                         />
+                      ) : (
+                        <div
+                          className="flex h-full w-full flex-col items-center justify-center gap-2.5 px-4 text-center transition-transform duration-300 group-hover:scale-[1.02]"
+                          style={{
+                            background:
+                              'radial-gradient(circle at 30% 20%, #2a2f3a 0%, #15171c 62%, #0e1014 100%)',
+                          }}
+                        >
+                          <div
+                            className="flex h-12 w-12 items-center justify-center rounded-2xl"
+                            style={{
+                              backgroundColor: 'rgba(255,255,255,0.08)',
+                              border: '1px solid rgba(255,255,255,0.14)',
+                              color: '#f2f3f5',
+                            }}
+                          >
+                            <KindIcon className="h-5 w-5" />
+                          </div>
+                          <div>
+                            <div className="text-[12px] font-medium" style={{ color: '#e5e7eb' }}>
+                              {asset.kind === '3dgs'
+                                ? '点击进入 WebGL 高斯场'
+                                : asset.kind === 'glb'
+                                  ? '点击进入 Three.js 3D 视口'
+                                  : '点击查看资产详情'}
+                            </div>
+                            <div
+                              className="mt-0.5 font-mono-num text-[10.5px]"
+                              style={{ color: '#9ca3af' }}
+                            >
+                              {asset.modelName} · {asset.metrics.fileSizeMb} MB
+                            </div>
+                          </div>
+                        </div>
                       )}
                       <div className="absolute top-3 left-3 flex items-center gap-1.5">
                         <span className="badge-obsidian-alert inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium">
@@ -323,7 +357,9 @@ export const TasksPage: React.FC = () => {
                           className="mt-1.5 line-clamp-2 text-[12px]"
                           style={{ color: 'var(--text-secondary)' }}
                         >
-                          {asset.prompt || asset.modelName}
+                          {asset.prompt && asset.prompt.trim() !== asset.title.trim()
+                            ? asset.prompt
+                            : `${asset.modelName} · ${kindMeta.label} 资产`}
                         </p>
                       </div>
 

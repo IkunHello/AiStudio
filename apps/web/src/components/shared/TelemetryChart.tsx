@@ -8,6 +8,8 @@ interface TelemetryChartProps {
   theme: 'dark' | 'light';
   gpuTripC?: number;
   vramSafeLimitGb?: number;
+  vramTotalGb?: number;
+  ramTotalGb?: number;
   height?: number;
 }
 
@@ -17,6 +19,8 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
   theme,
   gpuTripC = 83,
   vramSafeLimitGb = 11.0,
+  vramTotalGb = 12,
+  ramTotalGb = 64,
   height = 220,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -60,19 +64,19 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
       }
       const trimmed = buckets.slice(-sampleCount);
 
-      const labels = trimmed.map((p) => p.time.slice(3, 8));
+      const labels = trimmed.map((p) => p.time);
       const aiLayer = trimmed.map((p) => Number(Math.max(0, p.vramUsedGb - 1.2).toFixed(2)));
       const extLayer = trimmed.map((p) => Number(Math.min(1.2, Math.max(0.5, p.vramUsedGb * 0.14)).toFixed(2)));
       const headLayer = trimmed.map((p) => Number(Math.max(0.4, (p.gpuUtil / 100) * 3.2).toFixed(2)));
 
       const cDark = isDark ? '#f3f4f6' : '#111317';
-      const cMid = isDark ? '#767c87' : '#585c65';
-      const cLight = isDark ? '#323640' : '#cfd2d8';
+      const cMid = isDark ? '#8c94a3' : '#585c65';
+      const cLight = isDark ? '#4d5466' : '#cfd2d8';
 
       chart.setOption(
         {
           animation: false,
-          grid: { top: 20, left: 10, right: 10, bottom: 26, containLabel: false },
+          grid: { top: 14, left: 10, right: 10, bottom: 26, containLabel: false },
           tooltip: {
             trigger: 'axis',
             axisPointer: { type: 'none' },
@@ -146,13 +150,20 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
     if (mode === 'temperature') {
       const hasRamTemp = history.some((p) => p.ramTemp !== null);
       const line1 = isDark ? '#f3f4f6' : '#111317';
-      const line2 = isDark ? '#8b919d' : '#6b7280';
-      const line3 = isDark ? '#4d535f' : '#b4b9c2';
+      const line2 = isDark ? '#9aa2b1' : '#6b7280';
+      const line3 = isDark ? '#666e7e' : '#b4b9c2';
 
       chart.setOption(
         {
           animation: false,
-          grid: { top: 24, left: 36, right: 16, bottom: 26 },
+          legend: {
+            bottom: 0,
+            icon: 'roundRect',
+            itemWidth: 10,
+            itemHeight: 3,
+            textStyle: { color: textColor, fontSize: 10.5 },
+          },
+          grid: { top: 20, left: 36, right: 16, bottom: 44 },
           tooltip: {
             trigger: 'axis',
             backgroundColor: tooltipBg,
@@ -232,12 +243,22 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
       );
     } else {
       const line1 = isDark ? '#f3f4f6' : '#111317';
-      const line2 = isDark ? '#7c828e' : '#8b909a';
+      const line2 = isDark ? '#9aa2b1' : '#8b909a';
+      const vramAxisMax = Math.max(8, Math.ceil(vramTotalGb));
+      const ramAxisMax = Math.max(16, Math.ceil(ramTotalGb / 4) * 4);
+      const ramInterval = Math.max(4, Math.round(ramAxisMax / 4));
 
       chart.setOption(
         {
           animation: false,
-          grid: { top: 24, left: 38, right: 40, bottom: 26 },
+          legend: {
+            bottom: 0,
+            icon: 'roundRect',
+            itemWidth: 10,
+            itemHeight: 3,
+            textStyle: { color: textColor, fontSize: 10.5 },
+          },
+          grid: { top: 22, left: 38, right: 40, bottom: 44 },
           tooltip: {
             trigger: 'axis',
             backgroundColor: tooltipBg,
@@ -259,7 +280,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               name: 'VRAM',
               nameTextStyle: { color: textColor, fontSize: 10, padding: [0, 0, 0, -16] },
               min: 0,
-              max: 12,
+              max: vramAxisMax,
               splitLine: { lineStyle: { color: gridColor, type: 'dashed' } },
               axisLabel: { color: textColor, fontSize: 10, formatter: '{value}G' },
             },
@@ -268,15 +289,15 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               name: 'RAM',
               nameTextStyle: { color: textColor, fontSize: 10, padding: [0, -14, 0, 0] },
               min: 0,
-              max: 64,
-              interval: 16,
+              max: ramAxisMax,
+              interval: ramInterval,
               splitLine: { show: false },
               axisLabel: { color: textColor, fontSize: 10, formatter: '{value}G' },
             },
           ],
           series: [
             {
-              name: '显存占用 (12G)',
+              name: `显存占用 (${Math.round(vramTotalGb)}G)`,
               type: 'line',
               yAxisIndex: 0,
               smooth: 0.3,
@@ -305,7 +326,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
               },
             },
             {
-              name: '系统内存 (64G)',
+              name: `系统内存 (${Math.round(ramTotalGb)}G)`,
               type: 'line',
               yAxisIndex: 1,
               smooth: 0.3,
@@ -319,7 +340,7 @@ export const TelemetryChart: React.FC<TelemetryChartProps> = ({
         true
       );
     }
-  }, [history, mode, theme, gpuTripC, vramSafeLimitGb]);
+  }, [history, mode, theme, gpuTripC, vramSafeLimitGb, vramTotalGb, ramTotalGb]);
 
   return <div ref={containerRef} style={{ height: `${height}px` }} className="w-full" />;
 };

@@ -21,19 +21,35 @@ function parseBinarySplat(buffer: ArrayBuffer): {
   colors: Float32Array;
   sizes: Float32Array;
   count: number;
-} {
+} | null {
   const rowBytes = 32;
   const count = Math.min(Math.floor(buffer.byteLength / rowBytes), 180000);
+  if (count < 50) return null;
+
   const view = new DataView(buffer);
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
+  let validCount = 0;
 
   for (let i = 0; i < count; i++) {
     const off = i * rowBytes;
-    positions[i * 3] = view.getFloat32(off, true);
-    positions[i * 3 + 1] = -view.getFloat32(off + 4, true);
-    positions[i * 3 + 2] = -view.getFloat32(off + 8, true);
+    const x = view.getFloat32(off, true);
+    const y = -view.getFloat32(off + 4, true);
+    const z = -view.getFloat32(off + 8, true);
+
+    if (
+      Number.isFinite(x) &&
+      Number.isFinite(y) &&
+      Number.isFinite(z) &&
+      Math.abs(x) + Math.abs(y) + Math.abs(z) > 1e-6
+    ) {
+      validCount++;
+    }
+
+    positions[i * 3] = x;
+    positions[i * 3 + 1] = y;
+    positions[i * 3 + 2] = z;
 
     const sx = view.getFloat32(off + 12, true);
     const sy = view.getFloat32(off + 16, true);
@@ -45,6 +61,7 @@ function parseBinarySplat(buffer: ArrayBuffer): {
     colors[i * 3 + 2] = view.getUint8(off + 26) / 255;
   }
 
+  if (validCount < 50) return null;
   return { positions, colors, sizes, count };
 }
 
@@ -286,8 +303,14 @@ export const GaussianSplatViewer: React.FC<GaussianSplatViewerProps> = ({
       fetch(url)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('fetch failed'))))
         .then((buf) => {
-          mountCloud(parseBinarySplat(buf));
-          setSourceLabel('真实 .splat 流式渲染');
+          const parsed = parseBinarySplat(buf);
+          if (parsed) {
+            mountCloud(parsed);
+            setSourceLabel('真实 .splat 流式渲染');
+          } else {
+            mountCloud(generateProceduralSplatCloud(preset));
+            setSourceLabel('Brush 3DGS · 演示高斯场');
+          }
         })
         .catch(() => {
           mountCloud(generateProceduralSplatCloud(preset));

@@ -12,7 +12,27 @@ import {
 import React, { useMemo, useState } from 'react';
 import { VramBar } from '../components/shared/VramBar';
 import { useStudio } from '../store/useStudioStore';
-import type { ModelCategory, ModelProfile } from '../types/protocol';
+import type { GuardCheckResult, ModelCategory, ModelProfile } from '../types/protocol';
+
+function getBlockLabel(guard: GuardCheckResult): string {
+  const code = guard.blockers[0]?.code;
+  switch (code) {
+    case 'VRAM_OVERFLOW':
+      return '显存不足';
+    case 'RAM_OVERFLOW':
+      return '内存不足';
+    case 'THERMAL_TRIP':
+      return '高温熔断';
+    case 'GAME_MODE_ACTIVE':
+      return '防打扰中';
+    case 'EXCLUSIVE_GPU_BUSY':
+      return '显卡占用';
+    case 'HOST_OFFLINE':
+      return '节点离线';
+    default:
+      return '门禁拦截';
+  }
+}
 
 const MONOGRAMS: Record<string, string> = {
   'deepseek-chat-cloud': 'DS',
@@ -117,7 +137,8 @@ export const ModelsPage: React.FC = () => {
         <div>
           <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-[-0.03em]">模型库</h1>
           <p className="mt-1 text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-            面向 RTX 4070 Ti 12GB + 64GB RAM 精选的本地模型目录与显存槽位管理
+            面向 {hardware.gpu.name.replace('NVIDIA GeForce ', '')} {hardware.gpu.vramTotalGb}GB +{' '}
+            {Math.round(hardware.memory.totalGb)}GB RAM 精选的本地与云端模型目录及显存槽位管理
           </p>
         </div>
 
@@ -151,7 +172,7 @@ export const ModelsPage: React.FC = () => {
             </span>
           </span>
           <span style={{ color: 'var(--text-tertiary)' }} className="text-[12px]">
-            已驻留 {loadedModels.length} 个模型 · 加载新模型自动触发防爆检查
+            已驻留 {loadedModels.length} 个显存模型 · 加载新模型自动触发防爆检查
           </span>
         </div>
         <VramBar gpu={hardware.gpu} safeLimitGb={vramSafeLimit} />
@@ -159,7 +180,7 @@ export const ModelsPage: React.FC = () => {
 
       {/* Segmented Count Filter Tray + Search + Grid/List Toggle (Exact Reference Screenshot 4 Toolbar) */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="pill-tray inline-flex flex-wrap items-center gap-1 self-start">
+        <div className="pill-tray no-scrollbar flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto self-start">
           {(
             [
               { id: 'all', label: '全部', count: counts.all },
@@ -177,7 +198,7 @@ export const ModelsPage: React.FC = () => {
                 key={t.id}
                 type="button"
                 onClick={() => setFilter(t.id)}
-                className="inline-flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer"
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer"
                 style={{
                   backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -212,7 +233,7 @@ export const ModelsPage: React.FC = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search models..."
+              placeholder="搜索模型、架构或引擎..."
               className="w-full bg-transparent text-[12.5px] outline-none placeholder:text-[var(--text-tertiary)]"
             />
           </div>
@@ -254,6 +275,8 @@ export const ModelsPage: React.FC = () => {
           {filtered.map((m) => {
             const loadGuard = client.checkGuard({ actionType: 'load-model', modelId: m.id });
             const code = MONOGRAMS[m.id] || m.name.slice(0, 2).toUpperCase();
+            const isCloud = m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui';
+            const isCpuOnly = !isCloud && m.vramBaseGb === 0;
 
             return (
               <div
@@ -264,7 +287,7 @@ export const ModelsPage: React.FC = () => {
                 {(m.loaded || m.fitRating === 'optimal') && (
                   <div
                     className="absolute top-3.5 right-3.5"
-                    title={m.loaded ? '已驻留显存' : '12GB 显存高度推荐'}
+                    title={m.loaded ? '已就绪 / 驻留' : '12GB 显存高度推荐'}
                   >
                     <Star
                       className="h-3.5 w-3.5"
@@ -312,22 +335,22 @@ export const ModelsPage: React.FC = () => {
                           : 'var(--text-tertiary)',
                       }}
                     />
-                    {m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui'
+                    {isCloud
                       ? '云端就绪'
-                      : m.loaded
-                        ? '驻留中'
-                        : m.installed
-                          ? '就绪'
-                          : '待接入'}
+                      : isCpuOnly
+                        ? 'CPU 常驻'
+                        : m.loaded
+                          ? '显存驻留'
+                          : m.installed
+                            ? '就绪'
+                            : '待接入'}
                   </span>
 
                   <span
                     className="font-mono-num rounded-full px-2 py-0.5"
                     style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
                   >
-                    {m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui'
-                      ? m.costHint || '按量 API'
-                      : `${m.vramBaseGb}G 显存`}
+                    {isCloud ? m.costHint || '按量 API' : `${m.vramBaseGb}G 显存`}
                   </span>
 
                   <span
@@ -343,7 +366,7 @@ export const ModelsPage: React.FC = () => {
                   className="mt-4 pt-3.5 flex w-full items-center justify-center gap-2"
                   style={{ borderTop: '1px solid var(--border-subtle)' }}
                 >
-                  {m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui' ? (
+                  {isCloud ? (
                     <span
                       className="flex-1 rounded-[9px] py-1.5 text-[11.5px] font-medium"
                       style={{
@@ -352,6 +375,16 @@ export const ModelsPage: React.FC = () => {
                       }}
                     >
                       免加载 · 零显存
+                    </span>
+                  ) : isCpuOnly ? (
+                    <span
+                      className="flex-1 rounded-[9px] py-1.5 text-[11.5px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--bg-surface-2)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      CPU 常驻 · 零显存
                     </span>
                   ) : m.loaded ? (
                     <button
@@ -380,7 +413,7 @@ export const ModelsPage: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          <ShieldAlert className="h-3 w-3" /> 显存不足
+                          <ShieldAlert className="h-3 w-3" /> {getBlockLabel(loadGuard)}
                         </>
                       )}
                     </button>
@@ -427,6 +460,9 @@ export const ModelsPage: React.FC = () => {
                 {filtered.map((m) => {
                   const loadGuard = client.checkGuard({ actionType: 'load-model', modelId: m.id });
                   const code = MONOGRAMS[m.id] || m.name.slice(0, 2).toUpperCase();
+                  const isCloud =
+                    m.computeSource === 'cloud-api' || m.computeSource === 'cloud-comfyui';
+                  const isCpuOnly = !isCloud && m.vramBaseGb === 0;
                   return (
                     <tr
                       key={m.id}
@@ -453,7 +489,7 @@ export const ModelsPage: React.FC = () => {
                         {m.fitLabel}
                       </td>
                       <td className="py-3 px-3 text-right font-mono-num font-semibold">
-                        {m.vramBaseGb} GB
+                        {isCloud ? '0 GB (云端)' : `${m.vramBaseGb} GB`}
                       </td>
                       <td className="py-3 px-3 text-right font-mono-num" style={{ color: 'var(--text-secondary)' }}>
                         {m.ramBaseGb} GB
@@ -474,12 +510,40 @@ export const ModelsPage: React.FC = () => {
                                 : 'var(--text-tertiary)',
                             }}
                           />
-                          {m.loaded ? '已驻留' : m.installed ? '就绪' : '待接入'}
+                          {isCloud
+                            ? '云端就绪'
+                            : isCpuOnly
+                              ? 'CPU 常驻'
+                              : m.loaded
+                                ? '显存驻留'
+                                : m.installed
+                                  ? '就绪'
+                                  : '待接入'}
                         </span>
                       </td>
                       <td className="py-3 pl-3 pr-5 text-right">
                         <div className="inline-flex items-center gap-1.5">
-                          {m.loaded ? (
+                          {isCloud ? (
+                            <span
+                              className="rounded-lg px-2.5 py-1 text-[11px]"
+                              style={{
+                                backgroundColor: 'var(--bg-surface-2)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              免加载
+                            </span>
+                          ) : isCpuOnly ? (
+                            <span
+                              className="rounded-lg px-2.5 py-1 text-[11px]"
+                              style={{
+                                backgroundColor: 'var(--bg-surface-2)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              CPU 常驻
+                            </span>
+                          ) : m.loaded ? (
                             <button
                               type="button"
                               onClick={() => handleUnload(m)}
@@ -491,6 +555,7 @@ export const ModelsPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleLoad(m)}
+                              title={loadGuard.allowed ? '加载至显存' : loadGuard.blockers[0]?.detail}
                               className="rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer"
                               style={{
                                 backgroundColor: loadGuard.allowed
@@ -499,7 +564,7 @@ export const ModelsPage: React.FC = () => {
                                 color: loadGuard.allowed ? 'var(--text-primary)' : 'var(--status-danger)',
                               }}
                             >
-                              {loadGuard.allowed ? '加载' : '显存不足'}
+                              {loadGuard.allowed ? '加载' : getBlockLabel(loadGuard)}
                             </button>
                           )}
                           {m.category !== 'audio' && (

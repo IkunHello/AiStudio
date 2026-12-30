@@ -294,6 +294,27 @@ class StudioDatabase:
         self.metrics.execute("DELETE FROM hardware_samples WHERE ts < ?", (cutoff,))
         self.metrics.commit()
 
+    def list_recent_samples(self, limit: int = 60) -> list[dict[str, Any]]:
+        rows = self.metrics.execute(
+            "SELECT * FROM hardware_samples ORDER BY ts DESC LIMIT ?", (limit,)
+        ).fetchall()
+        out = []
+        for r in reversed(rows):
+            ts_sec = r["ts"] / 1000.0
+            out.append(
+                {
+                    "time": time.strftime("%H:%M:%S", time.localtime(ts_sec)),
+                    "timestamp": r["ts"],
+                    "gpuTemp": r["gpu_temp"] or 0.0,
+                    "cpuTemp": r["cpu_temp"] or 0.0,
+                    "ramTemp": r["ram_temp"],
+                    "vramUsedGb": r["vram_used_gb"] or 0.0,
+                    "ramUsedGb": r["ram_used_gb"] or 0.0,
+                    "gpuUtil": r["gpu_util"] or 0,
+                }
+            )
+        return out
+
     def log_guard_audit(self, action_type: str, model_id: str, allowed: bool, reason: str = "") -> None:
         self.metrics.execute(
             "INSERT INTO guard_audit_logs(ts, action_type, model_id, allowed, reason) VALUES (?, ?, ?, ?, ?)",

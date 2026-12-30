@@ -143,10 +143,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 />
               </svg>
             </div>
-            <div className="leading-tight">
+            <div className="leading-tight whitespace-nowrap">
               <div className="text-[13.5px] font-semibold tracking-tight">Kun AI Studio</div>
-              <div className="text-[11px] font-medium" style={{ color: 'var(--text-tertiary)' }}>
-                4070 Ti · 64G
+              <div className="text-[11px] font-medium font-mono-num" style={{ color: 'var(--text-tertiary)' }}>
+                {Math.round(hardware.gpu.vramTotalGb)}G VRAM · {Math.round(hardware.memory.totalGb)}G RAM
               </div>
             </div>
           </button>
@@ -314,11 +314,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
           </button>
 
-          {/* Primary Beveled Obsidian CTA (like "New Message") */}
+          {/* Primary Beveled Obsidian CTA (hidden on narrow phones since bottom bar goes directly to Workbench) */}
           <button
             type="button"
             onClick={() => setPage('workbench')}
-            className="btn-primary inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3.5 text-[12.5px] font-medium cursor-pointer"
+            className="btn-primary hidden sm:inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] px-3.5 text-[12.5px] font-medium whitespace-nowrap cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>新建任务</span>
@@ -343,8 +343,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           >
             <div className="flex items-center justify-between pb-4" style={{ borderBottom: '1px solid var(--border-subtle)' }}>
               <div className="flex items-center gap-2.5">
-                <div className="squircle-badge flex h-8 w-8 items-center justify-center rounded-[9px] text-[13px] font-bold">
-                  K
+                <div className="squircle-badge flex h-8 w-8 items-center justify-center rounded-[9px]">
+                  <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
+                    <path
+                      d="M4 13.5L8.2 4.5H10.3L6.1 13.5H4ZM9.1 13.5L13.3 4.5H15.4L11.2 13.5H9.1Z"
+                      fill="currentColor"
+                    />
+                  </svg>
                 </div>
                 <div>
                   <div className="text-[13.5px] font-semibold">Kun AI Studio</div>
@@ -398,13 +403,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               <div className="flex items-center justify-between font-mono-num">
                 <span style={{ color: 'var(--text-secondary)' }}>安全显存红线</span>
                 <span className="font-semibold">
-                  {(12 - policy.vramSafetyMarginGb).toFixed(1)} / 12 GB
+                  {(hardware.gpu.vramTotalGb - policy.vramSafetyMarginGb).toFixed(1)} / {Math.round(hardware.gpu.vramTotalGb)} GB
                 </span>
               </div>
               <div className="flex items-center justify-between font-mono-num">
                 <span style={{ color: 'var(--text-secondary)' }}>物理内存</span>
                 <span className="font-semibold">
-                  {hardware.memory.usedGb.toFixed(1)} / 64 GB
+                  {hardware.memory.usedGb.toFixed(1)} / {Math.round(hardware.memory.totalGb)} GB
                 </span>
               </div>
             </div>
@@ -413,7 +418,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       )}
 
       {/* Main Scrollable Viewport */}
-      <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto pb-16 lg:pb-0">
+      <main ref={mainRef} className="min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
         {children}
       </main>
 
@@ -447,9 +452,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         })}
       </nav>
 
-      {/* Subtle Tactile Floating Toasts */}
+      {/* Subtle Tactile Floating Toasts (lifted above mobile bottom bar on < lg) */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm">
+        <div className="fixed bottom-20 inset-x-4 z-50 flex flex-col gap-2 lg:inset-x-auto lg:bottom-5 lg:right-5 lg:max-w-sm">
           {toasts.map((t) => {
             const dot =
               t.tone === 'danger'

@@ -58,7 +58,9 @@ export const DashboardPage: React.FC = () => {
             Kun AI Studio
           </h1>
           <p className="mt-1.5 text-[13.5px]" style={{ color: 'var(--text-secondary)' }}>
-            {hardware.hostName} · RTX 4070 Ti 12GB + 64GB {hardware.memory.type}，防爆门禁实时护航中
+            {hardware.hostName} · {hardware.gpu.name.replace('NVIDIA GeForce ', '')}{' '}
+            {hardware.gpu.vramTotalGb}GB + {Math.round(hardware.memory.totalGb)}GB{' '}
+            {hardware.memory.type}，防爆门禁实时护航中
           </p>
         </div>
 
@@ -259,11 +261,11 @@ export const DashboardPage: React.FC = () => {
             <div>
               <h2 className="text-[16px] font-semibold tracking-tight">显存与算力活动</h2>
               <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--text-secondary)' }}>
-                近时段 4070 Ti 显存结构与 GPU 算力负载分布
+                {hardware.gpu.name.replace('NVIDIA GeForce ', '')} · 显存结构与算力负载
               </p>
             </div>
             <span
-              className="font-mono-num rounded-lg px-2.5 py-1 text-[11.5px] font-medium"
+              className="font-mono-num shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11.5px] font-medium"
               style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
             >
               安全线 {vramSafeLimit} GB
@@ -289,14 +291,14 @@ export const DashboardPage: React.FC = () => {
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="h-2.5 w-2.5 rounded-[3px]"
-                style={{ backgroundColor: theme === 'dark' ? '#767c87' : '#585c65' }}
+                style={{ backgroundColor: theme === 'dark' ? '#8c94a3' : '#585c65' }}
               />
               桌面与外部
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span
                 className="h-2.5 w-2.5 rounded-[3px]"
-                style={{ backgroundColor: theme === 'dark' ? '#323640' : '#cfd2d8' }}
+                style={{ backgroundColor: theme === 'dark' ? '#4d5466' : '#cfd2d8' }}
               />
               GPU 活跃度
             </span>
@@ -340,9 +342,12 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="mt-4">
-              <div className="text-[14px] font-semibold">显存占用 · 12 GB</div>
+              <div className="text-[14px] font-semibold">
+                显存占用 · {hardware.gpu.vramTotalGb} GB
+              </div>
               <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                核心利用 {hardware.gpu.utilizationPct}% · 功耗 {hardware.gpu.powerW.value}W
+                核心利用 {hardware.gpu.utilizationPct}% · 功耗{' '}
+                {hardware.gpu.powerW.value !== null ? `${hardware.gpu.powerW.value}W` : '--'}
               </div>
             </div>
           </div>
@@ -355,7 +360,7 @@ export const DashboardPage: React.FC = () => {
 
             <div className="mt-6 flex items-center gap-2.5">
               <span className="font-mono-num text-[28px] font-semibold tracking-tight leading-none">
-                {gpuTemp.toFixed(0)}°C
+                {hardware.gpu.tempC.value !== null ? `${gpuTemp.toFixed(0)}°C` : '--'}
               </span>
               {gpuHot ? (
                 <span className="badge-obsidian-alert inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium">
@@ -382,14 +387,20 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="mt-4">
-              <div className="text-[14px] font-semibold">显卡温度 · 4070 Ti</div>
+              <div className="text-[14px] font-semibold">
+                显卡温度 · {hardware.gpu.name.replace('NVIDIA GeForce ', '')}
+              </div>
               <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                热点 {hardware.gpu.hotspotTempC.value?.toFixed(0)}°C · 风扇 {hardware.gpu.fanRpmPct.value}%
+                热点{' '}
+                {hardware.gpu.hotspotTempC.value !== null
+                  ? `${hardware.gpu.hotspotTempC.value.toFixed(0)}°C`
+                  : '--'}{' '}
+                · 风扇 {hardware.gpu.fanRpmPct.value !== null ? `${hardware.gpu.fanRpmPct.value}%` : '--'}
               </div>
             </div>
           </div>
 
-          {/* KPI 3: 64 GB Memory & DIMM Temp */}
+          {/* KPI 3: System Memory & DIMM Temp */}
           <div className="surface-card p-6 flex flex-col justify-between min-h-[196px]">
             <div className="icon-orb flex h-10 w-10 items-center justify-center">
               <MemoryStick className="h-[18px] w-[18px]" />
@@ -418,12 +429,14 @@ export const DashboardPage: React.FC = () => {
 
             <div className="mt-4">
               <div className="text-[14px] font-semibold">
-                {hardware.memory.type} 系统内存 · 64 GB
+                {hardware.memory.type} 系统内存 · {Math.round(hardware.memory.totalGb)} GB
               </div>
               <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                {hardware.memory.dimms[0].status === 'ok'
-                  ? `DIMM ${hardware.memory.dimms[0].tempC}° / ${hardware.memory.dimms[1].tempC}° · Commit ${hardware.memory.commitUsedGb.toFixed(0)}G`
-                  : `硬件无 SPD 传感器 · Commit ${hardware.memory.commitUsedGb.toFixed(0)}G`}
+                {hardware.memory.dimms.length > 0 && hardware.memory.dimms[0]?.status === 'ok'
+                  ? `DIMM ${hardware.memory.dimms
+                      .map((d) => (d.tempC !== null ? `${d.tempC}°` : '--'))
+                      .join(' / ')} · Commit ${hardware.memory.commitUsedGb.toFixed(0)}G`
+                  : `未接入 SPD 传感器 · Commit ${hardware.memory.commitUsedGb.toFixed(0)}G`}
               </div>
             </div>
           </div>
@@ -435,21 +448,40 @@ export const DashboardPage: React.FC = () => {
             </div>
 
             <div className="mt-6 flex items-center gap-2.5">
-              <span className="font-mono-num text-[28px] font-semibold tracking-tight leading-none">
-                {cpuTemp.toFixed(0)}°C
-              </span>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium font-mono-num"
-                style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
-              >
-                CPU {hardware.cpu.utilizationPct}%
-              </span>
+              {hardware.cpu.tempC.value !== null ? (
+                <>
+                  <span className="font-mono-num text-[28px] font-semibold tracking-tight leading-none">
+                    {cpuTemp.toFixed(0)}°C
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium font-mono-num"
+                    style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
+                  >
+                    CPU {hardware.cpu.utilizationPct}%
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="font-mono-num text-[28px] font-semibold tracking-tight leading-none">
+                    {hardware.cpu.utilizationPct}%
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium"
+                    style={{ backgroundColor: 'var(--bg-surface-2)', color: 'var(--text-secondary)' }}
+                  >
+                    温度需开 LHM
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="mt-4">
-              <div className="text-[14px] font-semibold">CPU 封装与模型盘</div>
+              <div className="text-[14px] font-semibold">CPU 负载与模型盘</div>
               <div className="mt-0.5 text-[12px]" style={{ color: 'var(--text-tertiary)' }}>
-                {hardware.cpu.clockGhz.value} GHz · {hardware.disk.mount} 剩余 {hardware.disk.freeGb}G
+                {hardware.cpu.clockGhz.value !== null
+                  ? `${hardware.cpu.clockGhz.value} GHz`
+                  : 'LHM 未开启'}{' '}
+                · {hardware.disk.mount} 剩余 {Math.round(hardware.disk.freeGb)}G
               </div>
             </div>
           </div>
@@ -505,63 +537,75 @@ export const DashboardPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {hardware.gpu.processes.map((proc) => (
-                    <tr
-                      key={`${proc.pid}-${proc.name}`}
-                      className="transition-colors hover:bg-[var(--bg-table-hover)]"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <td className="py-3 pl-4 pr-3">
-                        <div className="font-medium truncate max-w-[260px]">{proc.name}</div>
-                        <div className="text-[11px] font-mono-num" style={{ color: 'var(--text-tertiary)' }}>
-                          PID {proc.pid}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3">
-                        <span
-                          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                          style={{
-                            backgroundColor:
-                              proc.source === 'kun-ai'
-                                ? 'var(--status-safe-soft)'
-                                : proc.source === 'external'
-                                  ? 'var(--status-warn-soft)'
-                                  : 'var(--bg-surface-2)',
-                            color:
-                              proc.source === 'kun-ai'
-                                ? 'var(--status-safe)'
-                                : proc.source === 'external'
-                                  ? 'var(--status-warn)'
-                                  : 'var(--text-secondary)',
-                          }}
-                        >
-                          {proc.source === 'kun-ai'
-                            ? '托管模型'
-                            : proc.source === 'external'
-                              ? '外部进程'
-                              : '系统桌面'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono-num font-semibold">
-                        {proc.vramGb.toFixed(2)} GB
-                      </td>
-                      <td className="py-3 pl-3 pr-4 text-right">
-                        {proc.canUnload && proc.modelId ? (
-                          <button
-                            type="button"
-                            onClick={() => handleUnload(proc.modelId!, proc.name)}
-                            className="btn-tactile rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer"
-                          >
-                            卸载
-                          </button>
-                        ) : (
-                          <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
-                            已扣减
-                          </span>
-                        )}
+                  {hardware.gpu.processes.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="py-8 text-center text-[12px]"
+                        style={{ color: 'var(--text-tertiary)' }}
+                      >
+                        当前无活跃 GPU 进程占用（或主机未接入 NVML 显卡驱动）
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    hardware.gpu.processes.map((proc) => (
+                      <tr
+                        key={`${proc.pid}-${proc.name}`}
+                        className="transition-colors hover:bg-[var(--bg-table-hover)]"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <td className="py-3 pl-4 pr-3">
+                          <div className="font-medium truncate max-w-[260px]">{proc.name}</div>
+                          <div className="text-[11px] font-mono-num" style={{ color: 'var(--text-tertiary)' }}>
+                            PID {proc.pid}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                            style={{
+                              backgroundColor:
+                                proc.source === 'kun-ai'
+                                  ? 'var(--status-safe-soft)'
+                                  : proc.source === 'external'
+                                    ? 'var(--status-warn-soft)'
+                                    : 'var(--bg-surface-2)',
+                              color:
+                                proc.source === 'kun-ai'
+                                  ? 'var(--status-safe)'
+                                  : proc.source === 'external'
+                                    ? 'var(--status-warn)'
+                                    : 'var(--text-secondary)',
+                            }}
+                          >
+                            {proc.source === 'kun-ai'
+                              ? '托管模型'
+                              : proc.source === 'external'
+                                ? '外部进程'
+                                : '系统桌面'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono-num font-semibold">
+                          {proc.vramGb.toFixed(2)} GB
+                        </td>
+                        <td className="py-3 pl-3 pr-4 text-right">
+                          {proc.canUnload && proc.modelId ? (
+                            <button
+                              type="button"
+                              onClick={() => handleUnload(proc.modelId!, proc.name)}
+                              className="btn-tactile rounded-lg px-2.5 py-1 text-[11.5px] font-medium cursor-pointer"
+                            >
+                              卸载
+                            </button>
+                          ) : (
+                            <span className="text-[11px]" style={{ color: 'var(--text-tertiary)' }}>
+                              已扣减
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -613,6 +657,8 @@ export const DashboardPage: React.FC = () => {
                 theme={theme}
                 gpuTripC={policy.gpuTempTripC}
                 vramSafeLimitGb={vramSafeLimit}
+                vramTotalGb={hardware.gpu.vramTotalGb}
+                ramTotalGb={hardware.memory.totalGb}
                 height={235}
               />
             </div>
@@ -625,7 +671,7 @@ export const DashboardPage: React.FC = () => {
             <span>
               {chartTab === 'temperature'
                 ? `GPU 熔断 ${policy.gpuTempTripC}°C · CPU ${policy.cpuTempTripC}°C`
-                : `安全显存红线 ${vramSafeLimit} GB · 64G 内存预留 ${policy.ramSafetyMarginGb}G`}
+                : `安全显存红线 ${vramSafeLimit} GB · ${Math.round(hardware.memory.totalGb)}G 内存预留 ${policy.ramSafetyMarginGb}G`}
             </span>
             <button
               type="button"

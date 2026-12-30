@@ -75,8 +75,8 @@
   --border-strong: rgba(255, 255, 255, 0.15);
 
   --text-primary: #f2f3f5;
-  --text-secondary: #989da7;
-  --text-tertiary: #656a75;
+  --text-secondary: #adb3bf;
+  --text-tertiary: #848b99;
 
   --obsidian-grad: linear-gradient(180deg, #ffffff 0%, #e4e6eb 100%);
   --obsidian-orb: radial-gradient(circle at 32% 24%, #40444d 0%, #1d2026 52%, #0e1013 100%);
@@ -92,17 +92,17 @@
 
   --status-safe: #4ade80;
   --status-safe-dot: #22c55e;
-  --status-safe-soft: rgba(34, 197, 94, 0.12);
+  --status-safe-soft: rgba(34, 197, 94, 0.14);
 
   --status-warn: #fbbf24;
   --status-warn-dot: #f59e0b;
-  --status-warn-soft: rgba(245, 158, 11, 0.14);
+  --status-warn-soft: rgba(245, 158, 11, 0.16);
 
   --status-danger: #f87171;
   --status-danger-dot: #ef4444;
-  --status-danger-soft: rgba(239, 68, 68, 0.15);
+  --status-danger-soft: rgba(239, 68, 68, 0.18);
 
-  --vram-system: #4b505c;
+  --vram-system: #687082;
   --vram-external: #9ca3af;
   --vram-loaded: #f3f4f6;
   --vram-projected: #a1a8b5;
@@ -250,4 +250,13 @@ body,
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-tertiary);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }

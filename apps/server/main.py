@@ -196,6 +196,15 @@ async def health() -> dict[str, Any]:
     }
 
 
+@app.get("/api/v1/telemetry/history")
+async def telemetry_history(limit: int = Query(default=60, ge=1, le=240)) -> list[dict[str, Any]]:
+    samples = db.list_recent_samples(limit=limit)
+    if not samples:
+        _, point = get_current_hardware()
+        return [point]
+    return samples
+
+
 @app.get("/api/v1/auth/me")
 async def auth_me(
     request: Request,

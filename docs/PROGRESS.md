@@ -35,3 +35,9 @@
   - 三层流式对话自动回退（Dify → Ollama / LiteLLM / Direct Cloud API），未搭 Dify 时装一个 Ollama 或填一个 DeepSeek Key 即可真机对话；
   - 同源 `/health` 自动探测进入实机模式、`core.db` 聊天记录持久化、对话气泡 Edge-TTS 一键朗读及 Hunyuan3D/Wan I2V 参考图上传。
 - [x] **基础设施模板与 Windows 一键启动脚本 (`infra/` + 根目录)**：提供 `docker-compose.yml`（LiteLLM Proxy）、`litellm_config.yaml`、`wslconfig.example`、ComfyUI API 工作流 JSON 模板（生图 / 视频 / Hunyuan3D），以及双击可用的 `start-studio.bat`、`infra/scripts/start-studio.ps1` 与 `infra/scripts/stop-studio.ps1`。
+- [x] **全端用户体验专项打磨（Live 模式稳定性 + 移动端 PWA + 暗色高对比度）**：
+  - 修复实机无 DIMM 传感器时的 `dimms[0]` 白屏崩溃并加入 `StudioErrorBoundary` 一键自愈兜底；
+  - 新增 `GET /api/v1/telemetry/history` 从 `metrics.db` 读取真实历史采样，彻底消除实机模式假数据断崖；
+  - 移动端 PWA 全面升级：工作台新增「参数」底部抽屉（Bottom Sheet）与拦截一键解围条、修复语音按钮双击卡死、顶部导航防折行、Toast 避让底部导航栏、全站筛选栏支持横向滑动；
+  - 动态适配真实主机显存/内存容量（消除 16GB/64GB 口径矛盾）、补齐无缩略图资产的质感占位封面与退化 `.splat` 自动降级演示高斯场、修正模型库拦截原因标签与列表/网格视图一致性、提升暗色模式二级文字与图表对比度。
+
