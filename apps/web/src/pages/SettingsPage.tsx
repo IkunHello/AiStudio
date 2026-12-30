@@ -14,7 +14,16 @@ import { BACKEND_API_CONTRACTS } from '../services/liveServer';
 import { useStudio } from '../store/useStudioStore';
 
 export const SettingsPage: React.FC = () => {
-  const { state, client, pushToast, activeClientMode, switchClientMode } = useStudio();
+  const {
+    state,
+    client,
+    pushToast,
+    activeClientMode,
+    switchClientMode,
+    authToken,
+    setAuthToken,
+    sessionRole,
+  } = useStudio();
   const { connection } = state;
 
   const [newKeyName, setNewKeyName] = useState('');
@@ -200,6 +209,43 @@ resp = client.chat.completions.create(
               type="text"
               value={connection.litellmEndpoint}
               onChange={(e) => client.updateConnection({ litellmEndpoint: e.target.value })}
+              className="mt-1.5 w-full rounded-xl px-3.5 py-2 font-mono-num text-[12.5px] outline-none"
+              style={{
+                backgroundColor: 'var(--bg-surface-2)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            />
+          </div>
+          <div className="md:col-span-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[12px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                远程鉴权 Token（Tailscale / Cloudflare Tunnel 外网访问需填 KUN_OWNER_TOKEN）
+              </label>
+              <span
+                className="font-mono-num rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+                style={{
+                  backgroundColor:
+                    sessionRole === 'owner'
+                      ? 'var(--status-safe-soft)'
+                      : sessionRole === 'demo'
+                        ? 'var(--status-warn-soft)'
+                        : 'var(--status-danger-soft)',
+                  color:
+                    sessionRole === 'owner'
+                      ? 'var(--status-safe)'
+                      : sessionRole === 'demo'
+                        ? 'var(--status-warn)'
+                        : 'var(--status-danger)',
+                }}
+              >
+                当前身份：{sessionRole === 'owner' ? 'Owner 全权限' : sessionRole === 'demo' ? 'Demo 访客只读' : '未鉴权'}
+              </span>
+            </div>
+            <input
+              type="password"
+              value={authToken}
+              onChange={(e) => setAuthToken(e.target.value)}
+              placeholder="输入 apps/server/.env 中的 KUN_OWNER_TOKEN（本机 127.0.0.1 可留空）"
               className="mt-1.5 w-full rounded-xl px-3.5 py-2 font-mono-num text-[12.5px] outline-none"
               style={{
                 backgroundColor: 'var(--bg-surface-2)',

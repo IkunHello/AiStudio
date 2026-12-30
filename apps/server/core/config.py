@@ -9,11 +9,18 @@ class Settings(BaseSettings):
     port: int = 8420
     owner_token: str = "kun-owner-dev-token"
     internal_secret: str = "kun-dify-internal-secret"
+    # Only loopback (127.0.0.1/::1) requests WITHOUT proxy headers may skip Owner Token
+    allow_local_no_auth: bool = True
 
     dify_base_url: str = "http://127.0.0.1:8080/v1"
     dify_api_key: str = ""
     litellm_base_url: str = "http://127.0.0.1:4000/v1"
     litellm_api_key: str = "sk-kun-litellm-local"
+    # Optional direct cloud fallback when neither Dify nor LiteLLM is started yet
+    cloud_llm_base_url: str = "https://api.deepseek.com/v1"
+    cloud_llm_api_key: str = ""
+    cloud_llm_model: str = "deepseek-chat"
+
     ollama_base_url: str = "http://127.0.0.1:11434"
     comfyui_base_url: str = "http://127.0.0.1:8188"
     lhm_http_url: str = "http://127.0.0.1:8085/data.json"
@@ -22,7 +29,6 @@ class Settings(BaseSettings):
     colmap_bin: str = "colmap"
     brush_bin: str = "brush_app"
 
-    # CPU ASR settings (SenseVoice ONNX dir or faster-whisper CPU fallback)
     sensevoice_model_dir: str = ""
     whisper_cpu_model: str = "small"
 

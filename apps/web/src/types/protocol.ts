@@ -200,6 +200,7 @@ export interface GuardCheckRequest {
     splatFrames?: number;
     videoFileName?: string;
     uploadId?: string;
+    comfyImageName?: string;
   };
 }
 

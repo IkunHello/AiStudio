@@ -1,8 +1,10 @@
+import { INITIAL_MODELS } from '../data/models';
 import type {
   DemoTokenRecord,
   GuardCheckRequest,
   GuardCheckResult,
   GuardPolicy,
+  ModelProfile,
   RoutingState,
   ServerConnectionConfig,
   SimScenarioId,
@@ -32,19 +34,31 @@ export const BACKEND_API_CONTRACTS: BackendEndpointContract[] = [
   {
     method: 'WS',
     path: '/ws/live',
-    purpose: '1s 实时推送 NVML+psutil+LHM 硬件快照、外部进程雷达、ComfyUI 步进与 3DGS 训练阶段进度',
+    purpose: '1s 实时推送 NVML+psutil+LHM 硬件快照、外部进程雷达、任务进度与资产库更新',
     status: 'live-wired',
   },
   {
     method: 'SSE',
     path: '/api/v1/chat/stream',
-    purpose: '代理 Dify Workflow SSE 流式输出（内置 15s 心跳防 Cloudflare 524 超时）',
+    purpose: '三层流式对话路由（Dify → LiteLLM / Direct Cloud / 本地 Ollama），内置 15s 心跳防 524',
+    status: 'live-wired',
+  },
+  {
+    method: 'POST',
+    path: '/v1/chat/completions',
+    purpose: '标准 OpenAI 兼容网关（受 Resource Guard 保护，供 Open WebUI / Cursor / SDK 直连）',
     status: 'live-wired',
   },
   {
     method: 'POST',
     path: '/api/v1/voice/transcribe',
-    purpose: '接收手机录音（webm/m4a）经 CPU SenseVoice ONNX 转写文本（0 显存占用）',
+    purpose: 'CPU 零显存语音转写（ffmpeg 归一化 + SenseVoice ONNX / faster-whisper INT8）',
+    status: 'live-wired',
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/voice/synthesize',
+    purpose: 'CPU Edge-TTS 语音合成（供对话气泡一键朗读回复）',
     status: 'live-wired',
   },
   {
@@ -73,26 +87,44 @@ export const BACKEND_API_CONTRACTS: BackendEndpointContract[] = [
   },
   {
     method: 'POST',
+    path: '/api/v1/tasks/{id}/cancel',
+    purpose: '中止运行中任务、调用 ComfyUI /interrupt 并释放显存互斥锁',
+    status: 'live-wired',
+  },
+  {
+    method: 'POST',
     path: '/api/v1/tasks/upload-video',
     purpose: '流式上传手机实拍视频（.mp4/.mov）供本机 COLMAP + Brush 3DGS 重建',
     status: 'live-wired',
   },
   {
     method: 'POST',
+    path: '/api/v1/tasks/upload-image',
+    purpose: '上传参考图并同步至 ComfyUI /upload/image 供 Hunyuan3D 与 Wan I2V 使用',
+    status: 'live-wired',
+  },
+  {
+    method: 'POST',
     path: '/api/v1/internal/dispatch/{kind}',
     purpose: '供 Dify HTTP 节点回调的内部调度口（防 Dify 绕过门禁或同步超时）',
-    status: 'ready',
+    status: 'live-wired',
   },
   {
     method: 'GET',
     path: '/api/v1/assets/{id}/file/{variant}',
-    purpose: '资产库文件分发（支持 HTTP Range 分片流式读取视频 / GLB / .ksplat）',
+    purpose: '资产库文件分发（支持 HTTP Range 分片流式读取视频 / GLB / .splat）',
     status: 'live-wired',
   },
   {
     method: 'GET',
     path: '/api/v1/assets/{id}/export/ue5',
-    purpose: '动态打包下载 UE5 资产包（完整 .ply/.glb + 坐标与缩放清单）',
+    purpose: '动态打包下载 UE5 资产包（完整 .ply/.glb + 坐标与缩放清单 ZIP）',
+    status: 'live-wired',
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/models/{id}/load',
+    purpose: '事前门禁校验后按真实 Ollama Tag 预热模型至 4070 Ti 显存',
     status: 'live-wired',
   },
   {
@@ -115,10 +147,39 @@ export const BACKEND_API_CONTRACTS: BackendEndpointContract[] = [
   },
 ];
 
-/**
- * LiveServerClient binds directly to apps/server FastAPI BFF over REST + WS + SSE.
- * Maintains a synchronized local snapshot so synchronous React selectors remain zero-flicker.
- */
+function mergeServerModels(rawModels: Partial<ModelProfile>[]): ModelProfile[] {
+  const baseById = new Map(INITIAL_MODELS.map((m) => [m.id, m]));
+  return rawModels.map((srv) => {
+    const fallback = srv.id ? baseById.get(srv.id) : undefined;
+    return {
+      id: srv.id || fallback?.id || 'unknown',
+      name: srv.name || fallback?.name || srv.id || 'Unnamed Model',
+      family: srv.family || fallback?.family || 'Local / Cloud',
+      category: srv.category || fallback?.category || 'text',
+      engine: srv.engine || fallback?.engine || 'ollama',
+      computeSource: srv.computeSource || fallback?.computeSource || 'local-4070ti',
+      costHint: srv.costHint ?? fallback?.costHint,
+      quantization: srv.quantization || fallback?.quantization || 'Default',
+      fitRating: srv.fitRating || fallback?.fitRating || 'optimal',
+      fitLabel: srv.fitLabel || fallback?.fitLabel || '已配置',
+      vramBaseGb: typeof srv.vramBaseGb === 'number' ? srv.vramBaseGb : (fallback?.vramBaseGb ?? 0),
+      ramBaseGb: typeof srv.ramBaseGb === 'number' ? srv.ramBaseGb : (fallback?.ramBaseGb ?? 0),
+      diskSizeGb: typeof srv.diskSizeGb === 'number' ? srv.diskSizeGb : (fallback?.diskSizeGb ?? 0),
+      exclusiveGpu:
+        typeof srv.exclusiveGpu === 'boolean' ? srv.exclusiveGpu : (fallback?.exclusiveGpu ?? false),
+      supportsVision: srv.supportsVision ?? fallback?.supportsVision,
+      supportsAudio: srv.supportsAudio ?? fallback?.supportsAudio,
+      estimatedSpeed: srv.estimatedSpeed || fallback?.estimatedSpeed || '实时推演',
+      description: srv.description || fallback?.description || '由 FastAPI BFF 托管的模型引擎',
+      loaded: typeof srv.loaded === 'boolean' ? srv.loaded : (fallback?.loaded ?? false),
+      installed: typeof srv.installed === 'boolean' ? srv.installed : (fallback?.installed ?? true),
+      lastPeakVramGb: srv.lastPeakVramGb ?? fallback?.lastPeakVramGb,
+      lastPeakRamGb: srv.lastPeakRamGb ?? fallback?.lastPeakRamGb,
+      lastUsedAt: srv.lastUsedAt ?? fallback?.lastUsedAt,
+    };
+  });
+}
+
 export class LiveServerClient implements IAiServerClient {
   private listeners = new Set<StateListener>();
   private ws: WebSocket | null = null;
@@ -134,6 +195,7 @@ export class LiveServerClient implements IAiServerClient {
     const initial = bootstrap.getSnapshot();
     this.state = {
       ...initial,
+      chatMessages: [],
       hardware: {
         ...initial.hardware,
         online: false,
@@ -188,20 +250,21 @@ export class LiveServerClient implements IAiServerClient {
 
   private async fetchInitial(): Promise<void> {
     try {
-      const [modelsRes, assetsRes, tasksRes] = await Promise.all([
+      const [modelsRes, assetsRes, tasksRes, chatRes] = await Promise.all([
         fetch(`${this.baseUrl}/api/v1/models`, { headers: this.headers(false) }),
         fetch(`${this.baseUrl}/api/v1/assets`, { headers: this.headers(false) }),
         fetch(`${this.baseUrl}/api/v1/tasks`, { headers: this.headers(false) }),
+        fetch(`${this.baseUrl}/api/v1/chat/history`, { headers: this.headers(false) }),
       ]);
       if (modelsRes.ok) {
         const models = await modelsRes.json();
         if (Array.isArray(models) && models.length > 0) {
-          this.state = { ...this.state, models };
+          this.state = { ...this.state, models: mergeServerModels(models) };
         }
       }
       if (assetsRes.ok) {
         const assets = await assetsRes.json();
-        if (Array.isArray(assets)) {
+        if (Array.isArray(assets) && assets.length > 0) {
           this.state = { ...this.state, assets };
         }
       }
@@ -211,9 +274,15 @@ export class LiveServerClient implements IAiServerClient {
           this.state = { ...this.state, tasks };
         }
       }
+      if (chatRes.ok) {
+        const history = await chatRes.json();
+        if (Array.isArray(history)) {
+          this.state = { ...this.state, chatMessages: history };
+        }
+      }
       this.emit();
     } catch {
-      // Keep waiting for WS reconnect when host is offline
+      // Wait for WS reconnect when host is offline
     }
   }
 
@@ -243,7 +312,13 @@ export class LiveServerClient implements IAiServerClient {
                 ? [...this.state.history.slice(-59), point]
                 : this.state.history,
               tasks: Array.isArray(payload.tasks) ? payload.tasks : this.state.tasks,
-              routing: payload.routing ? { ...this.state.routing, ...payload.routing } : this.state.routing,
+              assets:
+                Array.isArray(payload.assets) && payload.assets.length > 0
+                  ? payload.assets
+                  : this.state.assets,
+              routing: payload.routing
+                ? { ...this.state.routing, ...payload.routing }
+                : this.state.routing,
             };
             this.emit();
           }
@@ -295,7 +370,17 @@ export class LiveServerClient implements IAiServerClient {
     void fetch(`${this.baseUrl}/api/v1/models/${encodeURIComponent(modelId)}/load`, {
       method: 'POST',
       headers: this.headers(),
-    }).catch(() => undefined);
+    })
+      .then((r) => {
+        if (r.ok) {
+          this.state = {
+            ...this.state,
+            models: this.state.models.map((m) => (m.id === modelId ? { ...m, loaded: true } : m)),
+          };
+          this.emit();
+        }
+      })
+      .catch(() => undefined);
     return { ok: true };
   }
 
@@ -303,11 +388,27 @@ export class LiveServerClient implements IAiServerClient {
     void fetch(`${this.baseUrl}/api/v1/models/${encodeURIComponent(modelId)}/unload`, {
       method: 'POST',
       headers: this.headers(),
-    }).catch(() => undefined);
+    })
+      .then((r) => {
+        if (r.ok) {
+          this.state = {
+            ...this.state,
+            models: this.state.models.map((m) => (m.id === modelId ? { ...m, loaded: false } : m)),
+          };
+          this.emit();
+        }
+      })
+      .catch(() => undefined);
   }
 
   unloadAllIdleModels(): number {
-    const idle = this.state.models.filter((m) => m.loaded && m.vramBaseGb > 0);
+    const idle = this.state.models.filter(
+      (m) =>
+        m.loaded &&
+        m.vramBaseGb > 0 &&
+        m.computeSource !== 'cloud-api' &&
+        m.computeSource !== 'cloud-comfyui'
+    );
     idle.forEach((m) => this.unloadModel(m.id));
     return idle.length;
   }
@@ -375,9 +476,13 @@ export class LiveServerClient implements IAiServerClient {
           prompt: input.prompt,
           modelId: input.modelId,
           routeMode: this.state.routing.mode,
+          voiceInput: Boolean(input.voiceInput),
         }),
       });
-      if (!resp.ok || !resp.body) throw new Error(`HTTP ${resp.status}`);
+      if (!resp.ok || !resp.body) {
+        const errText = await resp.text().catch(() => '');
+        throw new Error(`HTTP ${resp.status} ${errText.slice(0, 120)}`);
+      }
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
@@ -445,6 +550,10 @@ export class LiveServerClient implements IAiServerClient {
   clearChat(): void {
     this.state = { ...this.state, chatMessages: [] };
     this.emit();
+    void fetch(`${this.baseUrl}/api/v1/chat/history`, {
+      method: 'DELETE',
+      headers: this.headers(false),
+    }).catch(() => undefined);
   }
 
   async transcribeVoiceBlob(blob?: Blob, fallbackText?: string): Promise<string> {
@@ -467,6 +576,23 @@ export class LiveServerClient implements IAiServerClient {
     return fallbackText || '';
   }
 
+  async synthesizeSpeech(text: string): Promise<string | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/api/v1/voice/synthesize`, {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify({ text: text.slice(0, 800) }),
+      });
+      if (res.ok) {
+        const blob = await res.blob();
+        return URL.createObjectURL(blob);
+      }
+    } catch {
+      // fall back to Web Speech API in UI
+    }
+    return null;
+  }
+
   async uploadVideoFile(file: File): Promise<{ uploadId: string; filename: string; sizeMb: number }> {
     const form = new FormData();
     form.append('file', file, file.name);
@@ -477,6 +603,22 @@ export class LiveServerClient implements IAiServerClient {
     });
     if (!res.ok) {
       throw new Error(`视频上传失败 (HTTP ${res.status})`);
+    }
+    return res.json();
+  }
+
+  async uploadReferenceImage(
+    file: File
+  ): Promise<{ uploadId: string; filename: string; comfyName: string; sizeMb: number }> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const res = await fetch(`${this.baseUrl}/api/v1/tasks/upload-image`, {
+      method: 'POST',
+      headers: this.headers(false),
+      body: form,
+    });
+    if (!res.ok) {
+      throw new Error(`参考图上传失败 (HTTP ${res.status})`);
     }
     return res.json();
   }

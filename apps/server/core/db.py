@@ -82,6 +82,16 @@ class StudioDatabase:
                 max_quota INTEGER NOT NULL,
                 created_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id TEXT PRIMARY KEY,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                model_name TEXT,
+                route_source TEXT,
+                voice_input INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            );
             """
         )
         self.core.commit()
@@ -325,3 +335,55 @@ class StudioDatabase:
         )
         self.core.commit()
         return True, "ok"
+
+    def verify_demo_token(self, token: str) -> dict[str, Any] | None:
+        row = self.core.execute("SELECT * FROM demo_tokens WHERE token = ?", (token,)).fetchone()
+        if not row or row["expires_at"] < int(time.time()):
+            return None
+        return {
+            "id": row["id"],
+            "label": row["label"],
+            "remainingQuota": row["remaining_quota"],
+            "maxQuota": row["max_quota"],
+        }
+
+    def save_chat_message(self, msg: dict[str, Any]) -> None:
+        self.core.execute(
+            """
+            INSERT OR REPLACE INTO chat_messages(
+                id, role, content, model_name, route_source, voice_input, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                msg["id"],
+                msg["role"],
+                msg["content"],
+                msg.get("modelName"),
+                msg.get("routeSource"),
+                1 if msg.get("voiceInput") else 0,
+                int(msg["createdAt"]),
+            ),
+        )
+        self.core.commit()
+
+    def list_chat_messages(self, limit: int = 80) -> list[dict[str, Any]]:
+        rows = self.core.execute(
+            "SELECT * FROM chat_messages ORDER BY created_at ASC LIMIT ?", (limit,)
+        ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "role": r["role"],
+                "content": r["content"],
+                "modelName": r["model_name"],
+                "routeSource": r["route_source"],
+                "voiceInput": bool(r["voice_input"]),
+                "createdAt": r["created_at"],
+            }
+            for r in rows
+        ]
+
+    def clear_chat_messages(self) -> None:
+        self.core.execute("DELETE FROM chat_messages")
+        self.core.commit()
+

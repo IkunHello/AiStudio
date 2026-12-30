@@ -29,4 +29,9 @@
   - 3DGS 手机实拍视频流式上传接口（`POST /api/v1/tasks/upload-video` + 前端联调）与二进制 `.ply → .splat` Web 压缩转换器；
   - CPU 零显存语音转写（`ffmpeg` 归一化 + `sherpa-onnx` SenseVoice / `faster-whisper` INT8 双引擎回退）；
   - `LibreHardwareMonitor` HTTP JSON 桥接解析器（CPU 封装温度/功耗/主频、DDR5 DIMM SPD 温度与 NVMe 温度，带退避熔断）。
+- [x] **P0/P1 真机可用性与安全加固**：
+  - 严格公网鉴权（带 `CF-Connecting-IP`/`X-Forwarded-For` 或非回环请求未带有效 Token 强制返回 `401`），前端自动解析 `?demo_token=` 并支持 `Owner Token` 持久化与 `/api/v1/auth/me` 身份核验；
+  - 补齐 `core/models_catalog.py` 全量模型字段与 Ollama 真实 Tag 映射、新增 `/api/v1/models/{id}/load`、`/api/v1/tasks/{id}/cancel`、`/api/v1/tasks/upload-image`、`/v1/chat/completions` 与 `/ws/live` 资产库实时同步；
+  - 三层流式对话自动回退（Dify → Ollama / LiteLLM / Direct Cloud API），未搭 Dify 时装一个 Ollama 或填一个 DeepSeek Key 即可真机对话；
+  - 同源 `/health` 自动探测进入实机模式、`core.db` 聊天记录持久化、对话气泡 Edge-TTS 一键朗读及 Hunyuan3D/Wan I2V 参考图上传。
 - [x] **基础设施模板与 Windows 一键启动脚本 (`infra/` + 根目录)**：提供 `docker-compose.yml`（LiteLLM Proxy）、`litellm_config.yaml`、`wslconfig.example`、ComfyUI API 工作流 JSON 模板（生图 / 视频 / Hunyuan3D），以及双击可用的 `start-studio.bat`、`infra/scripts/start-studio.ps1` 与 `infra/scripts/stop-studio.ps1`。

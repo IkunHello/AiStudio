@@ -178,3 +178,20 @@ async def interrupt_comfyui() -> bool:
             return resp.status_code == 200
     except Exception:
         return False
+
+
+async def upload_image_to_comfyui(image_bytes: bytes, filename: str) -> str | None:
+    """Uploads a reference image to local ComfyUI /upload/image for Hunyuan3D or Wan I2V."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{settings.comfyui_base_url.rstrip('/')}/upload/image",
+                files={"image": (filename, image_bytes, "application/octet-stream")},
+                data={"overwrite": "true"},
+            )
+            if resp.status_code == 200:
+                return str(resp.json().get("name") or filename)
+    except Exception:
+        pass
+    return None
+

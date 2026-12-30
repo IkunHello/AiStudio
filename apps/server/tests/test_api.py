@@ -211,3 +211,60 @@ def test_3dgs_video_upload_and_binary_ply_to_splat():
         n = convert_binary_ply_to_splat(ply_p, splat_p)
         assert n == 2
         assert splat_p.stat().st_size == 64
+
+
+def test_p0_security_and_missing_routes_and_chat_persistence():
+    with TestClient(app) as client:
+        # 1. Proxied request (Cloudflare Tunnel) with NO token MUST be rejected (401), never promoted to owner!
+        r_cf = client.patch(
+            "/api/v1/guard/policy",
+            headers={"CF-Connecting-IP": "203.0.113.42"},
+            json={"gameMode": True},
+        )
+        assert r_cf.status_code == 401
+
+        r_me = client.get("/api/v1/auth/me", headers={"CF-Connecting-IP": "203.0.113.42"})
+        assert r_me.status_code == 200
+        assert r_me.json()["role"] == "anonymous"
+
+        # 2. Models endpoint returns full ModelProfile fields (no undefined crashes on ModelsPage)
+        models = client.get("/api/v1/models").json()
+        assert len(models) >= 10
+        for m in models:
+            assert m["family"]
+            assert m["quantization"]
+            assert m["description"]
+
+        # 3. /models/{id}/load, /tasks/upload-image, /tasks/{id}/cancel, and /v1/chat/completions exist
+        r_load = client.post("/api/v1/models/qwen3-14b-q4/load")
+        assert r_load.status_code == 200
+
+        r_img = client.post(
+            "/api/v1/tasks/upload-image",
+            files={"file": ("concept.png", b"\x89PNG\r\n\x1a\nfake", "image/png")},
+        )
+        assert r_img.status_code == 200
+        assert r_img.json()["comfyName"] == "concept.png"
+
+        r_cancel = client.post("/api/v1/tasks/nonexistent-task/cancel")
+        assert r_cancel.status_code == 200
+
+        r_v1 = client.post(
+            "/v1/chat/completions",
+            json={"model": "deepseek-chat-cloud", "messages": [{"role": "user", "content": "ping"}]},
+        )
+        assert r_v1.status_code == 200
+        assert "choices" in r_v1.json()
+
+        # 4. Chat history persists in SQLite and can be cleared
+        client.delete("/api/v1/chat/history")
+        r_chat = client.post(
+            "/api/v1/chat/stream",
+            json={"prompt": "Persist check", "modelId": "deepseek-chat-cloud"},
+        )
+        assert r_chat.status_code == 200
+        hist = client.get("/api/v1/chat/history").json()
+        assert len(hist) >= 2
+        assert hist[0]["content"] == "Persist check"
+        client.delete("/api/v1/chat/history")
+

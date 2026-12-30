@@ -30,114 +30,34 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from adapters.comfyui import execute_comfyui_workflow, free_comfyui_vram, interrupt_comfyui
-from adapters.dify import stream_dify_chat
+from adapters.comfyui import (
+    execute_comfyui_workflow,
+    free_comfyui_vram,
+    interrupt_comfyui,
+    upload_image_to_comfyui,
+)
+from adapters.dify import openai_chat_passthrough, stream_dify_chat
 from adapters.gsplat_worker import run_3dgs_pipeline
-from adapters.ollama import evict_all_idle_ollama_models, force_unload_ollama_model
+from adapters.ollama import (
+    evict_all_idle_ollama_models,
+    force_unload_ollama_model,
+    list_running_ollama_models,
+    preload_ollama_model,
+)
 from adapters.voice import synthesize_speech_edge_tts, transcribe_audio_cpu
 from collectors.hardware import HardwareCollector
 from core.auth import require_owner, resolve_role, verify_internal_secret
 from core.config import settings
 from core.db import StudioDatabase
 from core.gpu_lock import gpu_mutex
+from core.models_catalog import SERVER_MODELS, find_model
 from guard.engine import DEFAULT_GUARD_POLICY, evaluate_server_guard
-
-# Minimal server-side model registry matching apps/web/src/data/models.ts
-SERVER_MODELS: list[dict[str, Any]] = [
-    {
-        "id": "deepseek-chat-cloud",
-        "name": "DeepSeek-V3 (Cloud)",
-        "category": "text",
-        "engine": "cloud-api",
-        "computeSource": "cloud-api",
-        "vramBaseGb": 0.0,
-        "ramBaseGb": 0.0,
-        "exclusiveGpu": False,
-        "loaded": True,
-    },
-    {
-        "id": "qwen3-14b-q4",
-        "name": "Qwen3-14B",
-        "category": "text",
-        "engine": "ollama",
-        "computeSource": "local-4070ti",
-        "vramBaseGb": 9.2,
-        "ramBaseGb": 2.0,
-        "exclusiveGpu": True,
-        "loaded": False,
-    },
-    {
-        "id": "z-image-turbo",
-        "name": "Z-Image-Turbo",
-        "category": "image",
-        "engine": "comfyui",
-        "computeSource": "local-4070ti",
-        "vramBaseGb": 7.8,
-        "ramBaseGb": 7.5,
-        "exclusiveGpu": True,
-        "loaded": False,
-    },
-    {
-        "id": "hunyuan3d-v2",
-        "name": "Hunyuan3D 2.0 (ComfyUI)",
-        "category": "3d",
-        "engine": "comfyui",
-        "computeSource": "local-4070ti",
-        "vramBaseGb": 9.7,
-        "ramBaseGb": 15.5,
-        "exclusiveGpu": True,
-        "loaded": False,
-    },
-    {
-        "id": "runninghub-hunyuan3d-cloud",
-        "name": "Hunyuan3D Pro (Cloud)",
-        "category": "3d",
-        "engine": "cloud-api",
-        "computeSource": "cloud-comfyui",
-        "vramBaseGb": 0.0,
-        "ramBaseGb": 0.0,
-        "exclusiveGpu": False,
-        "loaded": True,
-    },
-    {
-        "id": "brush-3dgs",
-        "name": "Brush 3DGS Pipeline",
-        "category": "3dgs",
-        "engine": "gsplat",
-        "computeSource": "local-4070ti",
-        "vramBaseGb": 8.4,
-        "ramBaseGb": 14.0,
-        "exclusiveGpu": True,
-        "loaded": False,
-    },
-    {
-        "id": "wan22-14b-i2v",
-        "name": "Wan 2.2 14B (I2V)",
-        "category": "video",
-        "engine": "comfyui",
-        "computeSource": "local-4070ti",
-        "vramBaseGb": 10.2,
-        "ramBaseGb": 31.0,
-        "exclusiveGpu": True,
-        "loaded": False,
-    },
-    {
-        "id": "runninghub-wan-cloud",
-        "name": "RunningHub Wan 14B (Cloud)",
-        "category": "video",
-        "engine": "cloud-api",
-        "computeSource": "cloud-comfyui",
-        "vramBaseGb": 0.0,
-        "ramBaseGb": 0.0,
-        "exclusiveGpu": False,
-        "loaded": True,
-    },
-]
 
 db = StudioDatabase()
 collector = HardwareCollector()
 active_ws_clients: set[WebSocket] = set()
-thermal_state = {"tripped": False, "reasons": []}
+running_jobs: dict[str, asyncio.Task[Any]] = {}
+thermal_state: dict[str, Any] = {"tripped": False, "reasons": []}
 
 
 def get_policy() -> dict[str, Any]:
@@ -165,8 +85,8 @@ def get_current_hardware() -> tuple[dict[str, Any], dict[str, Any]]:
         active_task_id=gpu_mutex.active_task_id,
         active_task_name=gpu_mutex.active_task_name,
         game_mode=bool(policy.get("gameMode")),
-        thermal_tripped=thermal_state["tripped"],
-        thermal_reasons=thermal_state["reasons"],
+        thermal_tripped=bool(thermal_state["tripped"]),
+        thermal_reasons=list(thermal_state["reasons"]),
         vram_safety_margin_gb=float(policy.get("vramSafetyMarginGb", 1.0)),
     )
     gpu_temp = snap["gpu"]["tempC"]["value"]
@@ -194,6 +114,7 @@ async def telemetry_broadcaster() -> None:
                         "hardware": snap,
                         "telemetryPoint": point,
                         "tasks": db.list_tasks(limit=25),
+                        "assets": db.list_assets(limit=40),
                         "routing": get_routing(),
                     },
                     ensure_ascii=False,
@@ -220,7 +141,7 @@ async def lifespan(_app: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="Kun AI Studio v3 BFF", version="3.0.0", lifespan=lifespan)
+app = FastAPI(title="Kun AI Studio v3 BFF", version="3.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -242,6 +163,7 @@ class ChatStreamBody(BaseModel):
     prompt: str
     modelId: str = "deepseek-chat-cloud"
     routeMode: str = "auto-hybrid"
+    voiceInput: bool = False
 
 
 class SubmitTaskBody(BaseModel):
@@ -266,12 +188,27 @@ async def health() -> dict[str, Any]:
     snap, _ = get_current_hardware()
     return {
         "status": "ok",
-        "version": "3.0.0",
+        "version": "3.1.0",
         "gpu": snap["gpu"]["name"],
         "vramUsedGb": snap["gpu"]["vramUsedGb"],
         "vramTotalGb": snap["gpu"]["vramTotalGb"],
         "gpuLocked": gpu_mutex.is_locked,
     }
+
+
+@app.get("/api/v1/auth/me")
+async def auth_me(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    demo_token: str | None = Query(default=None),
+) -> dict[str, Any]:
+    role, tok = resolve_role(request=request, authorization=authorization, demo_token=demo_token)
+    if role == "demo" and tok:
+        info = db.verify_demo_token(tok)
+        if not info:
+            return {"role": "anonymous", "demoInfo": None}
+        return {"role": "demo", "demoInfo": info}
+    return {"role": role, "demoInfo": None}
 
 
 @app.websocket("/ws/live")
@@ -285,6 +222,7 @@ async def ws_live(websocket: WebSocket) -> None:
                 "hardware": snap,
                 "telemetryPoint": point,
                 "tasks": db.list_tasks(limit=25),
+                "assets": db.list_assets(limit=40),
                 "routing": get_routing(),
             }
         )
@@ -325,24 +263,59 @@ async def update_routing_mode(patch: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/api/v1/models")
 async def list_models() -> list[dict[str, Any]]:
-    return SERVER_MODELS
+    running_tags = set(await list_running_ollama_models())
+    result = []
+    for m in SERVER_MODELS:
+        copy_m = dict(m)
+        if copy_m.get("engine") == "ollama" and copy_m.get("ollamaModel"):
+            tag = str(copy_m["ollamaModel"])
+            if running_tags:
+                copy_m["loaded"] = any(rt.startswith(tag) for rt in running_tags)
+        result.append(copy_m)
+    return result
+
+
+@app.post("/api/v1/models/{model_id}/load", dependencies=[Depends(require_owner)])
+async def load_model(model_id: str) -> dict[str, Any]:
+    model = find_model(model_id)
+    if not model:
+        raise HTTPException(status_code=404, detail="Model not found")
+    snap, _ = get_current_hardware()
+    guard = evaluate_server_guard(
+        {"actionType": "load-model", "modelId": model_id}, snap, get_policy(), SERVER_MODELS
+    )
+    if not guard["allowed"]:
+        raise HTTPException(status_code=409, detail=guard)
+
+    preloaded = False
+    if model.get("engine") == "ollama":
+        preloaded = await preload_ollama_model(model_id)
+    model["loaded"] = True
+    return {"ok": True, "modelId": model_id, "ollamaPreloaded": preloaded}
 
 
 @app.post("/api/v1/models/{model_id}/unload", dependencies=[Depends(require_owner)])
 async def unload_model(model_id: str) -> dict[str, Any]:
     unloaded_ollama = await force_unload_ollama_model(model_id)
     freed_comfy = await free_comfyui_vram()
-    for m in SERVER_MODELS:
-        if m["id"] == model_id and m["computeSource"] == "local-4070ti":
-            m["loaded"] = False
+    model = find_model(model_id)
+    if model and model.get("computeSource") == "local-4070ti":
+        model["loaded"] = False
     return {"ok": True, "modelId": model_id, "ollamaUnloaded": unloaded_ollama, "comfyFreed": freed_comfy}
 
 
 @app.post("/api/v1/emergency-stop", dependencies=[Depends(require_owner)])
 async def emergency_stop() -> dict[str, Any]:
+    for tid, job in list(running_jobs.items()):
+        if not job.done():
+            job.cancel()
+        running_jobs.pop(tid, None)
     evicted = await evict_all_idle_ollama_models()
     comfy_stopped = await interrupt_comfyui()
     comfy_freed = await free_comfyui_vram()
+    for m in SERVER_MODELS:
+        if m.get("computeSource") == "local-4070ti" and m.get("vramBaseGb", 0) > 0:
+            m["loaded"] = False
     return {
         "ok": True,
         "evictedOllamaCount": evicted,
@@ -351,20 +324,35 @@ async def emergency_stop() -> dict[str, Any]:
     }
 
 
+@app.get("/api/v1/chat/history")
+async def get_chat_history() -> list[dict[str, Any]]:
+    return db.list_chat_messages(limit=80)
+
+
+@app.delete("/api/v1/chat/history", dependencies=[Depends(require_owner)])
+async def delete_chat_history() -> dict[str, bool]:
+    db.clear_chat_messages()
+    return {"ok": True}
+
+
 @app.post("/api/v1/chat/stream")
 async def chat_stream(
     body: ChatStreamBody,
+    request: Request,
     authorization: str | None = Header(default=None),
     demo_token: str | None = Query(default=None),
 ) -> StreamingResponse:
-    role, tok = resolve_role(authorization=authorization, demo_token=demo_token)
-    if role == "demo" and tok:
+    role, tok = resolve_role(request=request, authorization=authorization, demo_token=demo_token)
+    if role == "anonymous":
+        raise HTTPException(status_code=401, detail="Authentication required for chat streaming.")
+    if role == "demo":
+        if not tok:
+            raise HTTPException(status_code=401, detail="Invalid demo token.")
         ok, msg = db.consume_demo_token(tok)
         if not ok:
             raise HTTPException(status_code=429, detail=msg)
 
-    # If routed to local Ollama model, enforce Resource Guard before hitting Dify/LiteLLM
-    model = next((m for m in SERVER_MODELS if m["id"] == body.modelId), None)
+    model = find_model(body.modelId)
     if model and model.get("computeSource") == "local-4070ti":
         snap, _ = get_current_hardware()
         verdict = evaluate_server_guard(
@@ -376,14 +364,78 @@ async def chat_stream(
         if not verdict["allowed"]:
             raise HTTPException(status_code=409, detail=verdict)
 
+    now_ms = int(time.time() * 1000)
+    history = [
+        {"role": m["role"], "content": m["content"]}
+        for m in db.list_chat_messages(limit=16)
+        if m["role"] in ("user", "assistant")
+    ]
+    if role == "owner":
+        db.save_chat_message(
+            {
+                "id": f"u-{now_ms}",
+                "role": "user",
+                "content": body.prompt,
+                "voiceInput": body.voiceInput,
+                "createdAt": now_ms,
+            }
+        )
+
+    def _persist_assistant(full_text: str) -> None:
+        if role == "owner":
+            db.save_chat_message(
+                {
+                    "id": f"a-{now_ms + 1}",
+                    "role": "assistant",
+                    "content": full_text,
+                    "modelName": model["name"] if model else body.modelId,
+                    "routeSource": model.get("computeSource", "cloud-api") if model else "cloud-api",
+                    "createdAt": now_ms + 1,
+                }
+            )
+
     return StreamingResponse(
-        stream_dify_chat(prompt=body.prompt, route_mode=body.routeMode, model_id=body.modelId),
+        stream_dify_chat(
+            prompt=body.prompt,
+            route_mode=body.routeMode,
+            model_id=body.modelId,
+            history=history,
+            on_complete=_persist_assistant,
+        ),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
-def _resolve_uploaded_video(upload_id: str | None) -> Path | None:
+@app.post("/v1/chat/completions")
+async def openai_compat_chat(
+    payload: dict[str, Any],
+    request: Request,
+    authorization: str | None = Header(default=None),
+) -> Any:
+    """OpenAI-compatible /v1/chat/completions endpoint protected by Resource Guard."""
+    role, tok = resolve_role(request=request, authorization=authorization)
+    if role == "anonymous":
+        raise HTTPException(status_code=401, detail="Invalid API key / Owner token.")
+    if role == "demo" and tok:
+        ok, msg = db.consume_demo_token(tok)
+        if not ok:
+            raise HTTPException(status_code=429, detail=msg)
+
+    model_id = str(payload.get("model") or "deepseek-chat-cloud")
+    model = find_model(model_id)
+    if model and model.get("computeSource") == "local-4070ti":
+        snap, _ = get_current_hardware()
+        verdict = evaluate_server_guard(
+            {"actionType": "run-task", "modelId": model_id}, snap, get_policy(), SERVER_MODELS
+        )
+        if not verdict["allowed"]:
+            raise HTTPException(status_code=409, detail=verdict)
+
+    return await openai_chat_passthrough(payload)
+
+
+def _resolve_uploaded_file(upload_id: str | None) -> Path | None:
     if not upload_id:
         return None
     safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", upload_id)
@@ -422,7 +474,7 @@ async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> Non
 
         try:
             if task["category"] == "3dgs":
-                uploaded = _resolve_uploaded_video(params.get("uploadId"))
+                uploaded = _resolve_uploaded_file(params.get("uploadId"))
                 target_video = out_dir / (uploaded.name if uploaded else "input.mp4")
                 if uploaded and uploaded.exists():
                     shutil.copy2(uploaded, target_video)
@@ -457,7 +509,6 @@ async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> Non
                     }
                 )
             else:
-                # Image / Video / 3D GLB: run real ComfyUI WS execution when local ComfyUI is reachable
                 template_map = {
                     "image": "text2img_api.json",
                     "video": "video_wan_api.json",
@@ -473,7 +524,7 @@ async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> Non
                     "STEPS": int(params.get("steps", 8)),
                     "FRAMES": int(params.get("durationSec", 5)) * 16 + 1,
                     "SEED": random.randint(1, 2**31 - 1),
-                    "INPUT_IMAGE": str(params.get("inputImage", "reference.png")),
+                    "INPUT_IMAGE": str(params.get("comfyImageName") or params.get("inputImage") or "reference.png"),
                 }
 
                 comfy_result = None
@@ -491,7 +542,6 @@ async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> Non
                     file_size_mb = comfy_result["file_size_mb"]
                     thumb_rel = primary.name if task["category"] == "image" else None
                 else:
-                    # Graceful offline fallback when local ComfyUI is not started yet
                     await asyncio.sleep(0.2)
                     ext = "glb" if task["category"] == "3d" else "mp4" if task["category"] == "video" else "png"
                     primary = out_dir / f"output.{ext}"
@@ -530,11 +580,19 @@ async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> Non
             task["stepLabel"] = "已完成并归档至资产库"
             task["completedAt"] = int(time.time() * 1000)
             db.save_task(task)
+        except asyncio.CancelledError:
+            task["status"] = "cancelled"
+            task["stepLabel"] = "任务已中止并释放显存锁"
+            task["completedAt"] = int(time.time() * 1000)
+            db.save_task(task)
+            raise
         except Exception as exc:
             task["status"] = "failed"
             task["stepLabel"] = f"执行失败：{exc}"
             task["completedAt"] = int(time.time() * 1000)
             db.save_task(task)
+        finally:
+            running_jobs.pop(task["id"], None)
 
     if is_local and model.get("exclusiveGpu"):
         async with gpu_mutex.acquire(task["id"], task["title"]):
@@ -567,6 +625,24 @@ async def upload_3dgs_video(file: UploadFile = File(...)) -> dict[str, Any]:
     }
 
 
+@app.post("/api/v1/tasks/upload-image", dependencies=[Depends(require_owner)])
+async def upload_reference_image(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Uploads reference image for Hunyuan3D / Wan I2V and mirrors it to ComfyUI /upload/image."""
+    upload_id = f"img_{int(time.time())}_{secrets.token_hex(3)}"
+    orig_name = Path(file.filename or "reference.png").name
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)
+    raw = await file.read()
+    dest = settings.data_dir / "uploads" / f"{upload_id}_{safe_name}"
+    dest.write_bytes(raw)
+    comfy_name = await upload_image_to_comfyui(raw, safe_name)
+    return {
+        "uploadId": upload_id,
+        "filename": safe_name,
+        "comfyName": comfy_name or safe_name,
+        "sizeMb": round(len(raw) / (1024 * 1024), 2),
+    }
+
+
 @app.get("/api/v1/tasks")
 async def list_tasks() -> list[dict[str, Any]]:
     return db.list_tasks(limit=50)
@@ -581,7 +657,7 @@ async def submit_task(body: SubmitTaskBody) -> dict[str, Any]:
         get_policy(),
         SERVER_MODELS,
     )
-    model = next((m for m in SERVER_MODELS if m["id"] == body.modelId), None)
+    model = find_model(body.modelId)
     now_ms = int(time.time() * 1000)
     task_id = f"task-{now_ms}-{secrets.token_hex(3)}"
 
@@ -623,16 +699,27 @@ async def submit_task(body: SubmitTaskBody) -> dict[str, Any]:
         "createdAt": now_ms,
     }
     db.save_task(task)
-    asyncio.create_task(_execute_async_job(task, model))
+    running_jobs[task_id] = asyncio.create_task(_execute_async_job(task, model))
     return {"ok": True, "task": task, "guard": guard}
+
+
+@app.post("/api/v1/tasks/{task_id}/cancel", dependencies=[Depends(require_owner)])
+async def cancel_task(task_id: str) -> dict[str, Any]:
+    job = running_jobs.pop(task_id, None)
+    if job and not job.done():
+        job.cancel()
+        await interrupt_comfyui()
+    existing = next((t for t in db.list_tasks(limit=100) if t["id"] == task_id), None)
+    if existing and existing["status"] in ("queued", "running"):
+        existing["status"] = "cancelled"
+        existing["stepLabel"] = "用户手动中止，已释放资源锁"
+        existing["completedAt"] = int(time.time() * 1000)
+        db.save_task(existing)
+    return {"ok": True, "taskId": task_id}
 
 
 @app.post("/api/v1/internal/dispatch/{kind}", dependencies=[Depends(verify_internal_secret)])
 async def dify_internal_dispatch(kind: str, body: SubmitTaskBody) -> dict[str, Any]:
-    """
-    Job Ticket endpoint for Dify HTTP Request nodes.
-    Enforces Resource Guard & returns task_id immediately so Dify never times out.
-    """
     body.category = kind
     return await submit_task(body)
 
@@ -658,7 +745,6 @@ async def list_assets(kind: str | None = Query(default=None)) -> list[dict[str, 
 
 @app.get("/api/v1/assets/{asset_id}/file/{variant}")
 async def stream_asset_file(asset_id: str, variant: str, request: Request) -> Response:
-    """Streams asset files with HTTP Range support for mobile video / GLB / .ksplat loading."""
     asset = db.get_asset(asset_id)
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
@@ -705,7 +791,6 @@ async def stream_asset_file(asset_id: str, variant: str, request: Request) -> Re
 
 @app.get("/api/v1/assets/{asset_id}/export/ue5")
 async def export_asset_ue5(asset_id: str) -> Response:
-    """Packages asset files + ue5_manifest.json into a downloadable ZIP bundle for Unreal Engine 5."""
     asset = db.get_asset(asset_id)
     if not asset:
         raise HTTPException(status_code=404, detail="Asset not found")
@@ -756,6 +841,5 @@ async def create_demo_token(body: DemoTokenBody) -> dict[str, Any]:
     }
 
 
-# Serve built Vite SPA when apps/web/dist exists (same-origin zero-CORS deployment!)
 if settings.web_dist_dir.exists():
     app.mount("/", StaticFiles(directory=str(settings.web_dist_dir), html=True), name="web")

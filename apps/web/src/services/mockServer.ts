@@ -747,11 +747,27 @@ export class MockServerClient implements IAiServerClient {
     );
   }
 
+  async synthesizeSpeech(_text: string): Promise<string | null> {
+    return null;
+  }
+
   async uploadVideoFile(file: File): Promise<{ uploadId: string; filename: string; sizeMb: number }> {
     await new Promise((r) => window.setTimeout(r, 280));
     return {
       uploadId: `sim_vid_${Date.now()}`,
       filename: file.name,
+      sizeMb: Number((file.size / (1024 * 1024)).toFixed(2)),
+    };
+  }
+
+  async uploadReferenceImage(
+    file: File
+  ): Promise<{ uploadId: string; filename: string; comfyName: string; sizeMb: number }> {
+    await new Promise((r) => window.setTimeout(r, 220));
+    return {
+      uploadId: `sim_img_${Date.now()}`,
+      filename: file.name,
+      comfyName: file.name,
       sizeMb: Number((file.size / (1024 * 1024)).toFixed(2)),
     };
   }

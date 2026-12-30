@@ -18,6 +18,7 @@ import {
   Square,
   Trash2,
   Upload,
+  Volume2,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GuardVerdictCard } from '../components/shared/GuardVerdictCard';
@@ -135,9 +136,42 @@ export const WorkbenchPage: React.FC = () => {
   const [videoFileName, setVideoFileName] = useState('iphone16_courtyard_scan.mov');
   const [uploadedVideoId, setUploadedVideoId] = useState<string | undefined>(undefined);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [refImageName, setRefImageName] = useState<string | undefined>(undefined);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const refImageInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSpeak = async (msgId: string, text: string) => {
+    setSpeakingMsgId(msgId);
+    try {
+      const audioUrl = await client.synthesizeSpeech(text);
+      if (audioUrl) {
+        const audio = new Audio(audioUrl);
+        audio.onended = () => {
+          URL.revokeObjectURL(audioUrl);
+          setSpeakingMsgId(null);
+        };
+        audio.onerror = () => setSpeakingMsgId(null);
+        await audio.play();
+        return;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text.replace(/[*`#]/g, ''));
+        utter.lang = 'zh-CN';
+        utter.onend = () => setSpeakingMsgId(null);
+        utter.onerror = () => setSpeakingMsgId(null);
+        window.speechSynthesis.speak(utter);
+        return;
+      }
+      setSpeakingMsgId(null);
+    } catch {
+      setSpeakingMsgId(null);
+    }
+  };
 
   useEffect(() => {
     if (selectedModel && selectedModel.category !== 'audio' && selectedModel.category !== category) {
@@ -165,8 +199,8 @@ export const WorkbenchPage: React.FC = () => {
   const currentParams = useMemo(() => {
     if (category === 'text') return { contextLength };
     if (category === 'image') return { resolution, steps };
-    if (category === 'video') return { durationSec, resolution: '960x540' };
-    if (category === '3d') return { octreeRes, steps: 24 };
+    if (category === 'video') return { durationSec, resolution: '960x540', comfyImageName: refImageName };
+    if (category === '3d') return { octreeRes, steps: 24, comfyImageName: refImageName };
     return { splatFrames, videoFileName, uploadId: uploadedVideoId };
   }, [
     category,
@@ -178,6 +212,7 @@ export const WorkbenchPage: React.FC = () => {
     splatFrames,
     videoFileName,
     uploadedVideoId,
+    refImageName,
   ]);
 
   const guard = useMemo(
@@ -485,6 +520,18 @@ export const WorkbenchPage: React.FC = () => {
                             </span>
                           </>
                         )}
+                        {!msg.streaming && msg.content && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSpeak(msg.id, msg.content)}
+                            title="Edge-TTS 语音朗读回复"
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 transition-colors hover:bg-[var(--bg-surface-2)] cursor-pointer"
+                            style={{ color: speakingMsgId === msg.id ? 'var(--text-primary)' : 'var(--text-tertiary)' }}
+                          >
+                            <Volume2 className="h-3 w-3" />
+                            <span>{speakingMsgId === msg.id ? '朗读中' : '朗读'}</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -536,6 +583,64 @@ export const WorkbenchPage: React.FC = () => {
                     <span>{activeMediaTask.stepLabel}</span>
                     <span className="font-mono-num font-semibold">{activeMediaTask.progressPct}%</span>
                   </div>
+                </div>
+              )}
+
+              {/* Reference Image Upload for Hunyuan3D / Wan I2V */}
+              {(category === '3d' || category === 'video') && (
+                <div
+                  className="surface-panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  style={{ borderStyle: 'dashed', borderColor: 'var(--border-strong)' }}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="icon-orb flex h-9 w-9 shrink-0 items-center justify-center">
+                      <ImageIcon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold truncate">
+                        {refImageName
+                          ? `已绑定参考图：${refImageName}`
+                          : category === '3d'
+                            ? '可选：上传单张产品/概念参考图（Hunyuan3D 图生 GLB）'
+                            : '可选：上传首帧参考图（Wan 2.2 I2V 图生视频）'}
+                      </div>
+                      <div className="text-[11.5px]" style={{ color: 'var(--text-tertiary)' }}>
+                        上传后自动同步至本机 ComfyUI /upload/image 供工作流直接调用
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    ref={refImageInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUploadingImage(true);
+                      try {
+                        const res = await client.uploadReferenceImage(f);
+                        setRefImageName(res.comfyName);
+                        pushToast({
+                          tone: 'success',
+                          title: `参考图已上传：${res.filename}`,
+                          detail: `已同步 ComfyUI 名称 ${res.comfyName} (${res.sizeMb} MB)。`,
+                        });
+                      } catch (err) {
+                        pushToast({ tone: 'danger', title: '参考图上传失败', detail: String(err) });
+                      } finally {
+                        setUploadingImage(false);
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingImage}
+                    onClick={() => refImageInputRef.current?.click()}
+                    className="btn-tactile shrink-0 rounded-[10px] px-3.5 py-2 text-[12px] font-medium cursor-pointer"
+                  >
+                    {uploadingImage ? '上传中...' : refImageName ? '更换参考图' : '上传参考图'}
+                  </button>
                 </div>
               )}
 
