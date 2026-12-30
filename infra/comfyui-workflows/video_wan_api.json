@@ -1,0 +1,42 @@
+{
+  "_meta": {
+    "name": "Kun AI Studio — Wan 2.2 TI2V / 14B Video Template (ComfyUI API Format)",
+    "placeholders": ["{{PROMPT}}", "{{WIDTH}}", "{{HEIGHT}}", "{{FRAMES}}", "{{STEPS}}", "{{SEED}}"],
+    "notes": "Export your exact Wan 2.2 / LTX workflow from ComfyUI (Save API Format) to replace this template."
+  },
+  "1": {
+    "class_type": "WanVideoModelLoader",
+    "inputs": {
+      "model": "wan2.2_ti2v_5b_fp8.safetensors",
+      "offload_device": "cpu"
+    }
+  },
+  "2": {
+    "class_type": "WanVideoTextEncode",
+    "inputs": {
+      "positive_prompt": "{{PROMPT}}",
+      "negative_prompt": "blurry, jitter, low quality, watermark"
+    }
+  },
+  "3": {
+    "class_type": "WanVideoSampler",
+    "inputs": {
+      "model": ["1", 0],
+      "text_embeds": ["2", 0],
+      "width": "{{WIDTH}}",
+      "height": "{{HEIGHT}}",
+      "num_frames": "{{FRAMES}}",
+      "steps": "{{STEPS}}",
+      "seed": "{{SEED}}"
+    }
+  },
+  "4": {
+    "class_type": "VHS_VideoCombine",
+    "inputs": {
+      "images": ["3", 0],
+      "frame_rate": 16,
+      "format": "video/h264-mp4",
+      "filename_prefix": "kun_studio_video"
+    }
+  }
+}

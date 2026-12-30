@@ -2,7 +2,10 @@ import asyncio
 import io
 import json
 import mimetypes
+import random
+import re
 import secrets
+import shutil
 import time
 import zipfile
 from contextlib import asynccontextmanager
@@ -27,7 +30,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from adapters.comfyui import free_comfyui_vram, interrupt_comfyui
+from adapters.comfyui import execute_comfyui_workflow, free_comfyui_vram, interrupt_comfyui
 from adapters.dify import stream_dify_chat
 from adapters.gsplat_worker import run_3dgs_pipeline
 from adapters.ollama import evict_all_idle_ollama_models, force_unload_ollama_model
@@ -380,6 +383,17 @@ async def chat_stream(
     )
 
 
+def _resolve_uploaded_video(upload_id: str | None) -> Path | None:
+    if not upload_id:
+        return None
+    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", upload_id)
+    if not safe_id:
+        return None
+    uploads_dir = settings.data_dir / "uploads"
+    matches = sorted(uploads_dir.glob(f"{safe_id}_*"))
+    return matches[0] if matches else None
+
+
 async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> None:
     is_local = model.get("computeSource") == "local-4070ti"
     policy = get_policy()
@@ -399,74 +413,158 @@ async def _execute_async_job(task: dict[str, Any], model: dict[str, Any]) -> Non
         rel_dir = f"{ym}/{asset_id}"
         out_dir = settings.data_dir / "assets" / rel_dir
         out_dir.mkdir(parents=True, exist_ok=True)
+        params = task.get("params") or {}
 
-        if task["category"] == "3dgs":
-            async def on_prog(pct: int, label: str) -> None:
-                task["progressPct"] = pct
-                task["stepLabel"] = label
-                db.save_task(task)
+        async def on_prog(pct: int, label: str) -> None:
+            task["progressPct"] = pct
+            task["stepLabel"] = label
+            db.save_task(task)
 
-            outputs = await run_3dgs_pipeline(
-                video_path=out_dir / "input.mp4",
-                output_dir=out_dir,
-                max_frames=int(task.get("params", {}).get("splatFrames", 120)),
-                on_progress=on_prog,
-            )
-            db.save_asset(
-                {
-                    "id": asset_id,
-                    "taskId": task["id"],
-                    "kind": "3dgs",
-                    "title": task["prompt"][:36] or task["title"],
-                    "prompt": task["prompt"],
-                    "modelName": task["modelName"],
-                    "computeSource": task["computeSource"],
-                    "relDir": rel_dir,
-                    "previewRel": outputs["preview_splat"].name,
-                    "rawRel": outputs["raw_ply"].name,
-                    "ue5ExportReady": True,
-                    "metrics": {"fileSizeMb": 14.5, "splatCount": 240000, "peakVramGb": 8.4},
-                    "createdAt": now_ms,
+        try:
+            if task["category"] == "3dgs":
+                uploaded = _resolve_uploaded_video(params.get("uploadId"))
+                target_video = out_dir / (uploaded.name if uploaded else "input.mp4")
+                if uploaded and uploaded.exists():
+                    shutil.copy2(uploaded, target_video)
+
+                outputs = await run_3dgs_pipeline(
+                    video_path=target_video,
+                    output_dir=out_dir,
+                    max_frames=int(params.get("splatFrames", 120)),
+                    on_progress=on_prog,
+                )
+                preview_splat = outputs["preview_splat"]
+                raw_ply = outputs["raw_ply"]
+                db.save_asset(
+                    {
+                        "id": asset_id,
+                        "taskId": task["id"],
+                        "kind": "3dgs",
+                        "title": task["prompt"][:36] or task["title"],
+                        "prompt": task["prompt"],
+                        "modelName": task["modelName"],
+                        "computeSource": task["computeSource"],
+                        "relDir": rel_dir,
+                        "previewRel": preview_splat.name,
+                        "rawRel": raw_ply.name,
+                        "ue5ExportReady": True,
+                        "metrics": {
+                            "fileSizeMb": outputs["file_size_mb"],
+                            "splatCount": outputs["splat_count"],
+                            "peakVramGb": task["estimatedVramGb"],
+                        },
+                        "createdAt": now_ms,
+                    }
+                )
+            else:
+                # Image / Video / 3D GLB: run real ComfyUI WS execution when local ComfyUI is reachable
+                template_map = {
+                    "image": "text2img_api.json",
+                    "video": "video_wan_api.json",
+                    "3d": "hunyuan3d_glb_api.json",
                 }
-            )
-        else:
-            # Image / Video / 3D GLB placeholder archiving (wired to ComfyUI adapter when local ComfyUI is active)
-            await asyncio.sleep(0.25)
-            ext = "glb" if task["category"] == "3d" else "txt"
-            preview_file = out_dir / f"output.{ext}"
-            preview_file.write_text(f"Kun AI Studio artifact for task {task['id']}\n", encoding="utf-8")
-            db.save_asset(
-                {
-                    "id": asset_id,
-                    "taskId": task["id"],
-                    "kind": "glb" if task["category"] == "3d" else task["category"],
-                    "title": task["prompt"][:36] or task["title"],
-                    "prompt": task["prompt"],
-                    "modelName": task["modelName"],
-                    "computeSource": task["computeSource"],
-                    "relDir": rel_dir,
-                    "previewRel": preview_file.name,
-                    "rawRel": preview_file.name,
-                    "ue5ExportReady": task["category"] == "3d",
-                    "metrics": {"fileSizeMb": 12.0, "peakVramGb": task["estimatedVramGb"]},
-                    "createdAt": now_ms,
+                res_parts = str(params.get("resolution", "1024x1024")).split("x")
+                width = int(res_parts[0]) if len(res_parts) == 2 and res_parts[0].isdigit() else 1024
+                height = int(res_parts[1]) if len(res_parts) == 2 and res_parts[1].isdigit() else 1024
+                replacements = {
+                    "PROMPT": task["prompt"],
+                    "WIDTH": width,
+                    "HEIGHT": height,
+                    "STEPS": int(params.get("steps", 8)),
+                    "FRAMES": int(params.get("durationSec", 5)) * 16 + 1,
+                    "SEED": random.randint(1, 2**31 - 1),
+                    "INPUT_IMAGE": str(params.get("inputImage", "reference.png")),
                 }
-            )
 
-        if is_local:
-            await free_comfyui_vram()
+                comfy_result = None
+                template_name = template_map.get(task["category"])
+                if is_local and template_name:
+                    comfy_result = await execute_comfyui_workflow(
+                        template_name=template_name,
+                        replacements=replacements,
+                        output_dir=out_dir,
+                        on_progress=on_prog,
+                    )
 
-        task["status"] = "completed"
-        task["progressPct"] = 100
-        task["stepLabel"] = "已完成并归档至资产库"
-        task["completedAt"] = int(time.time() * 1000)
-        db.save_task(task)
+                if comfy_result is not None:
+                    primary = comfy_result["primary_file"]
+                    file_size_mb = comfy_result["file_size_mb"]
+                    thumb_rel = primary.name if task["category"] == "image" else None
+                else:
+                    # Graceful offline fallback when local ComfyUI is not started yet
+                    await asyncio.sleep(0.2)
+                    ext = "glb" if task["category"] == "3d" else "mp4" if task["category"] == "video" else "png"
+                    primary = out_dir / f"output.{ext}"
+                    primary.write_text(
+                        f"Kun AI Studio offline artifact placeholder for task {task['id']}\n",
+                        encoding="utf-8",
+                    )
+                    file_size_mb = round(max(0.01, primary.stat().st_size / (1024 * 1024)), 2)
+                    thumb_rel = None
+
+                db.save_asset(
+                    {
+                        "id": asset_id,
+                        "taskId": task["id"],
+                        "kind": "glb" if task["category"] == "3d" else task["category"],
+                        "title": task["prompt"][:36] or task["title"],
+                        "prompt": task["prompt"],
+                        "modelName": task["modelName"],
+                        "computeSource": task["computeSource"],
+                        "relDir": rel_dir,
+                        "thumbnailRel": thumb_rel,
+                        "previewRel": primary.name,
+                        "rawRel": primary.name,
+                        "ue5ExportReady": task["category"] == "3d",
+                        "metrics": {
+                            "fileSizeMb": file_size_mb,
+                            "peakVramGb": task["estimatedVramGb"],
+                            "resolution": f"{width}×{height}" if task["category"] in ("image", "video") else None,
+                        },
+                        "createdAt": now_ms,
+                    }
+                )
+
+            task["status"] = "completed"
+            task["progressPct"] = 100
+            task["stepLabel"] = "已完成并归档至资产库"
+            task["completedAt"] = int(time.time() * 1000)
+            db.save_task(task)
+        except Exception as exc:
+            task["status"] = "failed"
+            task["stepLabel"] = f"执行失败：{exc}"
+            task["completedAt"] = int(time.time() * 1000)
+            db.save_task(task)
 
     if is_local and model.get("exclusiveGpu"):
         async with gpu_mutex.acquire(task["id"], task["title"]):
             await _run()
     else:
         await _run()
+
+
+@app.post("/api/v1/tasks/upload-video", dependencies=[Depends(require_owner)])
+async def upload_3dgs_video(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Streams phone capture videos (.mp4/.mov) to disk for local 3DGS reconstruction."""
+    upload_id = f"vid_{int(time.time())}_{secrets.token_hex(3)}"
+    orig_name = Path(file.filename or "capture.mp4").name
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)
+    dest = settings.data_dir / "uploads" / f"{upload_id}_{safe_name}"
+
+    total_bytes = 0
+    with dest.open("wb") as out:
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+            total_bytes += len(chunk)
+
+    return {
+        "uploadId": upload_id,
+        "filename": safe_name,
+        "sizeMb": round(total_bytes / (1024 * 1024), 2),
+    }
 
 
 @app.get("/api/v1/tasks")

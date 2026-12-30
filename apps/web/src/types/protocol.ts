@@ -199,6 +199,7 @@ export interface GuardCheckRequest {
     octreeRes?: number;
     splatFrames?: number;
     videoFileName?: string;
+    uploadId?: string;
   };
 }
 

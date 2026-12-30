@@ -73,6 +73,12 @@ export const BACKEND_API_CONTRACTS: BackendEndpointContract[] = [
   },
   {
     method: 'POST',
+    path: '/api/v1/tasks/upload-video',
+    purpose: '流式上传手机实拍视频（.mp4/.mov）供本机 COLMAP + Brush 3DGS 重建',
+    status: 'live-wired',
+  },
+  {
+    method: 'POST',
     path: '/api/v1/internal/dispatch/{kind}',
     purpose: '供 Dify HTTP 节点回调的内部调度口（防 Dify 绕过门禁或同步超时）',
     status: 'ready',
@@ -459,6 +465,20 @@ export class LiveServerClient implements IAiServerClient {
       // fall through
     }
     return fallbackText || '';
+  }
+
+  async uploadVideoFile(file: File): Promise<{ uploadId: string; filename: string; sizeMb: number }> {
+    const form = new FormData();
+    form.append('file', file, file.name);
+    const res = await fetch(`${this.baseUrl}/api/v1/tasks/upload-video`, {
+      method: 'POST',
+      headers: this.headers(false),
+      body: form,
+    });
+    if (!res.ok) {
+      throw new Error(`视频上传失败 (HTTP ${res.status})`);
+    }
+    return res.json();
   }
 
   exportAssetForUe5(assetId: string): { filename: string; content: string } | null {

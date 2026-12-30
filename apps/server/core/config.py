@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     colmap_bin: str = "colmap"
     brush_bin: str = "brush_app"
 
+    # CPU ASR settings (SenseVoice ONNX dir or faster-whisper CPU fallback)
+    sensevoice_model_dir: str = ""
+    whisper_cpu_model: str = "small"
+
     runninghub_api_key: str = ""
     public_base_url: str = "https://demo.kun-ai.studio"
 
@@ -32,3 +36,4 @@ class Settings(BaseSettings):
 settings = Settings()
 settings.data_dir.mkdir(parents=True, exist_ok=True)
 (settings.data_dir / "assets").mkdir(parents=True, exist_ok=True)
+(settings.data_dir / "uploads").mkdir(parents=True, exist_ok=True)

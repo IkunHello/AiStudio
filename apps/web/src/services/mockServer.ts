@@ -747,6 +747,15 @@ export class MockServerClient implements IAiServerClient {
     );
   }
 
+  async uploadVideoFile(file: File): Promise<{ uploadId: string; filename: string; sizeMb: number }> {
+    await new Promise((r) => window.setTimeout(r, 280));
+    return {
+      uploadId: `sim_vid_${Date.now()}`,
+      filename: file.name,
+      sizeMb: Number((file.size / (1024 * 1024)).toFixed(2)),
+    };
+  }
+
   exportAssetForUe5(assetId: string): { filename: string; content: string } | null {
     const asset = this.assets.find((a) => a.id === assetId);
     if (!asset) return null;

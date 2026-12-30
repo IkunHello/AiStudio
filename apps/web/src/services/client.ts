@@ -42,6 +42,7 @@ export interface SubmitTaskInput {
     octreeRes?: number;
     splatFrames?: number;
     videoFileName?: string;
+    uploadId?: string;
   };
 }
 
@@ -74,6 +75,7 @@ export interface IAiServerClient {
   emergencyStop(): void;
   clearChat(): void;
   transcribeVoiceBlob(blob?: Blob, fallbackText?: string): Promise<string>;
+  uploadVideoFile(file: File): Promise<{ uploadId: string; filename: string; sizeMb: number }>;
 
   // Assets & UE5 Export
   exportAssetForUe5(assetId: string): { filename: string; content: string } | null;

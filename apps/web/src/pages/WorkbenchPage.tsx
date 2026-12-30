@@ -133,6 +133,8 @@ export const WorkbenchPage: React.FC = () => {
   const [octreeRes, setOctreeRes] = useState(256);
   const [splatFrames, setSplatFrames] = useState(120);
   const [videoFileName, setVideoFileName] = useState('iphone16_courtyard_scan.mov');
+  const [uploadedVideoId, setUploadedVideoId] = useState<string | undefined>(undefined);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -165,8 +167,18 @@ export const WorkbenchPage: React.FC = () => {
     if (category === 'image') return { resolution, steps };
     if (category === 'video') return { durationSec, resolution: '960x540' };
     if (category === '3d') return { octreeRes, steps: 24 };
-    return { splatFrames, videoFileName };
-  }, [category, contextLength, resolution, steps, durationSec, octreeRes, splatFrames, videoFileName]);
+    return { splatFrames, videoFileName, uploadId: uploadedVideoId };
+  }, [
+    category,
+    contextLength,
+    resolution,
+    steps,
+    durationSec,
+    octreeRes,
+    splatFrames,
+    videoFileName,
+    uploadedVideoId,
+  ]);
 
   const guard = useMemo(
     () =>
@@ -551,20 +563,37 @@ export const WorkbenchPage: React.FC = () => {
                     type="file"
                     accept="video/*"
                     className="hidden"
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const f = e.target.files?.[0];
-                      if (f) {
-                        setVideoFileName(f.name);
-                        pushToast({ tone: 'info', title: `已载入视频：${f.name}` });
+                      if (!f) return;
+                      setUploadingVideo(true);
+                      try {
+                        const res = await client.uploadVideoFile(f);
+                        setVideoFileName(res.filename);
+                        setUploadedVideoId(res.uploadId);
+                        pushToast({
+                          tone: 'success',
+                          title: `视频已上传至主机：${res.filename}`,
+                          detail: `体积 ${res.sizeMb} MB · 已绑定至本次 Brush 3DGS 流水线。`,
+                        });
+                      } catch (err) {
+                        pushToast({
+                          tone: 'danger',
+                          title: '视频上传失败',
+                          detail: String(err),
+                        });
+                      } finally {
+                        setUploadingVideo(false);
                       }
                     }}
                   />
                   <button
                     type="button"
+                    disabled={uploadingVideo}
                     onClick={() => fileInputRef.current?.click()}
                     className="btn-tactile shrink-0 rounded-[10px] px-3.5 py-2 text-[12px] font-medium cursor-pointer"
                   >
-                    选择手机视频
+                    {uploadingVideo ? '上传中...' : uploadedVideoId ? '已上传 · 更换视频' : '选择手机视频'}
                   </button>
                 </div>
               )}
